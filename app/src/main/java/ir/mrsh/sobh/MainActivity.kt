@@ -515,7 +515,7 @@ class MainActivity : Activity() {
         for (offset in 0 until 14) {
             val date = today.plusDays(offset.toLong())
             val sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
-            val dateText = formatPersianDate(date, zone)
+            val dateText = formatPersianDate(date)
             val sunriseText = sunrise?.format(timeFormat) ?: "—"
             val alarmText = sunrise?.minusMinutes(30)?.format(timeFormat) ?: "—"
             addScheduleRow(dateText, sunriseText, alarmText, header = false)
@@ -569,20 +569,64 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun formatPersianDate(date: LocalDate, zone: ZoneId): String {
-        return try {
-            val tz = java.util.TimeZone.getTimeZone(zone)
-            val formatter = android.icu.text.SimpleDateFormat(
-                "EEEE، d MMMM",
-                Locale("fa", "IR")
-            )
-            val persianCalendar = android.icu.util.PersianCalendar()
-            persianCalendar.timeZone = tz
-            formatter.calendar = persianCalendar
-            formatter.timeZone = tz
-            formatter.format(java.util.Date.from(date.atStartOfDay(zone).toInstant()))
-        } catch (_: Exception) {
-            date.format(DateTimeFormatter.ofPattern("EEE، yyyy/MM/dd", Locale("fa", "IR")))
+    private fun formatPersianDate(date: LocalDate): String {
+        val (year, month, day) = gregorianToJalali(date.year, date.monthValue, date.dayOfMonth)
+        val monthNames = arrayOf(
+            "فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+            "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند"
+        )
+        val weekdayNames = arrayOf(
+            "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه",
+            "جمعه", "شنبه", "یکشنبه"
+        )
+        val weekday = weekdayNames[date.dayOfWeek.value - 1]
+        return persianDigits(weekday + "، " + day + " " + monthNames[month - 1] + " " + year)
+    }
+
+    /** Gregorian to Solar Hijri/Jalali civil date conversion. */
+    private fun gregorianToJalali(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
+        val monthOffsets = intArrayOf(
+            0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334
+        )
+        val adjustedYear = if (gm > 2) gy + 1 else gy
+        var days = 355666L +
+            365L * gy +
+            (adjustedYear + 3L) / 4L -
+            (adjustedYear + 99L) / 100L +
+            (adjustedYear + 399L) / 400L +
+            gd +
+            monthOffsets[gm - 1]
+
+        var jy = -1595L + 33L * (days / 12053L)
+        days %= 12053L
+        jy += 4L * (days / 1461L)
+        days %= 1461L
+
+        if (days > 365L) {
+            jy += (days - 1L) / 365L
+            days = (days - 1L) % 365L
+        }
+
+        val jm: Int
+        val jd: Int
+        if (days < 186L) {
+            jm = 1 + (days / 31L).toInt()
+            jd = 1 + (days % 31L).toInt()
+        } else {
+            jm = 7 + ((days - 186L) / 30L).toInt()
+            jd = 1 + ((days - 186L) % 30L).toInt()
+        }
+        return Triple(jy.toInt(), jm, jd)
+    }
+
+    private fun persianDigits(value: String): String {
+        val latin = "0123456789"
+        val persian = "۰۱۲۳۴۵۶۷۸۹"
+        return buildString(value.length) {
+            value.forEach { ch ->
+                val index = latin.indexOf(ch)
+                append(if (index >= 0) persian[index] else ch)
+            }
         }
     }
 
