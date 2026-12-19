@@ -11,13 +11,16 @@ import androidx.core.app.NotificationManagerCompat
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != AlarmScheduler.ACTION_ALARM) return
+        val action = intent?.action ?: return
+        if (action != AlarmScheduler.ACTION_ALARM && action != AlarmScheduler.ACTION_TEST) return
 
         ensureChannel(context)
 
-        // Prepare tomorrow's alarm immediately, so dismissing this one cannot affect recurrence.
-        AppPrefs.location(context)?.let { (latitude, longitude) ->
-            AlarmScheduler.scheduleNext(context, latitude, longitude)
+        // Only the daily sunrise alarm schedules the next sunrise. Test alarms stay isolated.
+        if (action == AlarmScheduler.ACTION_ALARM) {
+            AppPrefs.location(context)?.let { (latitude, longitude) ->
+                AlarmScheduler.scheduleNext(context, latitude, longitude)
+            }
         }
 
         val alarmScreen = Intent(context, AlarmActivity::class.java).apply {
