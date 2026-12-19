@@ -1,0 +1,66 @@
+package ir.mrsh.sobh
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+object AlarmScheduler {
+    const val ACTION_ALARM = "ir.mrsh.sobh.ACTION_SUNRISE_ALARM"
+    private const val ALARM_REQUEST_CODE = 4107
+    private const val MAIN_REQUEST_CODE = 4108
+
+    fun scheduleNext(context: Context, latitude: Double, longitude: Double): Long? {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !alarmManager.canScheduleExactAlarms()
+        ) return null
+
+        val zone = ZoneId.systemDefault()
+        val now = Instant.now()
+        val today = LocalDate.now(zone)
+
+        val trigger = sequenceOf(today, today.plusDays(1), today.plusDays(2))
+            .mapNotNull { date ->
+                SunriseCalculator.sunrise(date, latitude, longitude, zone)
+                    ?.minusMinutes(30)
+                    ?.toInstant()
+            }
+            .firstOrNull { it.isAfter(now) }
+            ?: return null
+
+        val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
+            action = ACTION_ALARM
+        }
+        val alarmPendingIntent = PendingIntent.getBroadcast(
+            context,
+            ALARM_REQUEST_CODE,
+            alarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val showIntent = Intent(context, MainActivity::class.java)
+        val showPendingIntent = PendingIntent.getActivity(
+            context,
+            MAIN_REQUEST_CODE,
+            showIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        alarmManager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(trigger.toEpochMilli(), showPendingIntent),
+            alarmPendingIntent
+        )
+        return trigger.toEpochMilli()
+    }
+
+    fun formatTrigger(epochMillis: Long): String {
+        return DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault())
+            .format(Instant.ofEpochMilli(epochMillis))
+    }
+}
