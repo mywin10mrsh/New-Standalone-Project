@@ -63,7 +63,7 @@ object AlarmScheduler {
             !alarmManager.canScheduleExactAlarms()
         ) return null
 
-        val trigger = System.currentTimeMillis() + 5 * 60 * 1000L
+        val trigger = System.currentTimeMillis() + 60 * 1000L
         AppPrefs.setTestArmed(context, true)
         val alarmPendingIntent = PendingIntent.getBroadcast(
             context,
