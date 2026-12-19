@@ -36,10 +36,14 @@ object AlarmScheduler {
             .firstOrNull { it.isAfter(now) }
             ?: return null
 
-        val alarmPendingIntent = PendingIntent.getBroadcast(
+        // Cancel the previous release's BroadcastReceiver PendingIntent. The new
+        // alarm goes straight to the foreground service, avoiding a receiver hop.
+        cancelLegacyBroadcast(context, alarmManager, ALARM_REQUEST_CODE, ACTION_ALARM)
+
+        val alarmPendingIntent = PendingIntent.getForegroundService(
             context,
             ALARM_REQUEST_CODE,
-            Intent(context, AlarmReceiver::class.java).setAction(ACTION_ALARM),
+            Intent(context, AlarmSoundService::class.java).setAction(ACTION_ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val showPendingIntent = PendingIntent.getActivity(
@@ -60,7 +64,7 @@ object AlarmScheduler {
         return trigger.toEpochMilli()
     }
 
-    /** Separate request code/action keeps the one-minute test independent of the daily alarm. */
+    /** The one-minute test also starts the foreground service directly from AlarmManager. */
     fun scheduleTest(context: Context): Long? {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -68,10 +72,12 @@ object AlarmScheduler {
         ) return null
 
         val trigger = System.currentTimeMillis() + 60 * 1000L
-        val alarmPendingIntent = PendingIntent.getBroadcast(
+        cancelLegacyBroadcast(context, alarmManager, TEST_REQUEST_CODE, ACTION_TEST)
+
+        val alarmPendingIntent = PendingIntent.getForegroundService(
             context,
             TEST_REQUEST_CODE,
-            Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEST),
+            Intent(context, AlarmSoundService::class.java).setAction(ACTION_TEST),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val showPendingIntent = PendingIntent.getActivity(
@@ -93,25 +99,45 @@ object AlarmScheduler {
         return trigger
     }
 
+    private fun cancelLegacyBroadcast(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int,
+        action: String
+    ) {
+        val legacy = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            Intent(context, AlarmReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(legacy)
+        legacy.cancel()
+    }
 
     fun cancelAll(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val dailyIntent = PendingIntent.getBroadcast(
+
+        val dailyService = PendingIntent.getForegroundService(
             context,
             ALARM_REQUEST_CODE,
-            Intent(context, AlarmReceiver::class.java).setAction(ACTION_ALARM),
+            Intent(context, AlarmSoundService::class.java).setAction(ACTION_ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val testIntent = PendingIntent.getBroadcast(
+        val testService = PendingIntent.getForegroundService(
             context,
             TEST_REQUEST_CODE,
-            Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEST),
+            Intent(context, AlarmSoundService::class.java).setAction(ACTION_TEST),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.cancel(dailyIntent)
-        alarmManager.cancel(testIntent)
-        dailyIntent.cancel()
-        testIntent.cancel()
+        alarmManager.cancel(dailyService)
+        alarmManager.cancel(testService)
+        dailyService.cancel()
+        testService.cancel()
+
+        cancelLegacyBroadcast(context, alarmManager, ALARM_REQUEST_CODE, ACTION_ALARM)
+        cancelLegacyBroadcast(context, alarmManager, TEST_REQUEST_CODE, ACTION_TEST)
+
         AppPrefs.setAlarmsEnabled(context, false)
         AppPrefs.setTestArmed(context, false)
         AlarmSoundService.stop(context)

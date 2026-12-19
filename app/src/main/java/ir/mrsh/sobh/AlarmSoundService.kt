@@ -1,5 +1,6 @@
 package ir.mrsh.sobh
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -19,10 +20,12 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 
 /**
- * Owns alarm audio independently of AlarmActivity, so playback survives screen/UI transitions.
- * The service is started by the exact alarm broadcast and stopped only when the user slides to dismiss.
+ * AlarmManager now starts this foreground service directly at the exact alarm time.
+ * This removes the intermediate BroadcastReceiver -> startService hop that was
+ * being deferred by the device while locked.
  */
 class AlarmSoundService : Service() {
     private var ringtone: Ringtone? = null
@@ -32,26 +35,96 @@ class AlarmSoundService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureServiceChannel(this)
+        AlarmReceiver.ensureChannel(this)
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        val action = intent?.action
+
+        if (action == ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
         }
 
+        // Validate exact-alarm intents before starting playback. ACTION_START is
+        // reserved for a user-visible Activity fallback and does not need a flag.
+        when (action) {
+            AlarmScheduler.ACTION_ALARM -> {
+                if (!AppPrefs.areAlarmsEnabled(this)) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+            }
+            AlarmScheduler.ACTION_TEST -> {
+                if (!AppPrefs.isTestArmed(this)) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                AppPrefs.setTestArmed(this, false)
+            }
+        }
+
         try {
+            // Must promote immediately: AlarmManager's exact alarm grants the
+            // background foreground-service start exemption.
             startForeground(SERVICE_NOTIFICATION_ID, buildForegroundNotification())
             acquireWakeLock()
-            if (ringtone == null) startAlarmOutput()
+            if (ringtone == null || ringtone?.isPlaying != true) startAlarmOutput()
         } catch (_: Exception) {
             stopAlarmOutput()
             stopSelf(startId)
             return START_NOT_STICKY
         }
+
+        if (action == AlarmScheduler.ACTION_ALARM) {
+            AppPrefs.location(this)?.let { (latitude, longitude) ->
+                AlarmScheduler.scheduleNext(this, latitude, longitude)
+            }
+        }
+
+        if (action == AlarmScheduler.ACTION_ALARM || action == AlarmScheduler.ACTION_TEST) {
+            showAlarmScreenNotification()
+        }
         return START_STICKY
+    }
+
+    private fun showAlarmScreenNotification() {
+        val alarmScreen = Intent(this, AlarmActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val fullScreenPendingIntent = if (Build.VERSION.SDK_INT >= 34) {
+            val options = ActivityOptions.makeBasic().apply {
+                pendingIntentCreatorBackgroundActivityStartMode =
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            }
+            PendingIntent.getActivity(this, 4201, alarmScreen, flags, options.toBundle())
+        } else {
+            PendingIntent.getActivity(this, 4201, alarmScreen, flags)
+        }
+
+        val notification = NotificationCompat.Builder(this, AlarmReceiver.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("زمان بیداری")
+            .setContentText("برای شروع روز آماده شو.")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(this)
+                .notify(AlarmReceiver.NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // Audio playback continues even if notification permission is denied.
+        }
     }
 
     private fun buildForegroundNotification(): Notification {
