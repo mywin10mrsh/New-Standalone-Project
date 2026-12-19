@@ -1,7 +1,9 @@
 package ir.mrsh.sobh
 
+import android.app.ActivityOptions
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -41,13 +43,33 @@ class AlarmReceiver : BroadcastReceiver() {
                 Intent.FLAG_ACTIVITY_CLEAR_TASK or
                 Intent.FLAG_ACTIVITY_NO_USER_ACTION
         }
-        val fullScreenPendingIntent = android.app.PendingIntent.getActivity(
-            context,
-            4201,
-            alarmScreen,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
-                android.app.PendingIntent.FLAG_IMMUTABLE
-        )
+
+        val pendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            PendingIntent.FLAG_IMMUTABLE
+
+        // Android 15+ target-SDK apps must explicitly delegate background-activity
+        // launch privileges when creating a PendingIntent for a system-triggered alarm.
+        // Without this opt-in, Android can block the full-screen Activity launch.
+        val fullScreenPendingIntent = if (Build.VERSION.SDK_INT >= 35) {
+            val options = ActivityOptions.makeBasic().apply {
+                pendingIntentCreatorBackgroundActivityStartMode =
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+            }
+            PendingIntent.getActivity(
+                context,
+                4201,
+                alarmScreen,
+                pendingIntentFlags,
+                options.toBundle()
+            )
+        } else {
+            PendingIntent.getActivity(
+                context,
+                4201,
+                alarmScreen,
+                pendingIntentFlags
+            )
+        }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -71,9 +93,9 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        // A fresh silent channel prevents Android's default alert from mixing
-        // with the single ringtone selected by the user inside the app.
-        const val CHANNEL_ID = "sunrise_wakeup_single_sound_v3"
+        // Use a fresh silent channel so an old user-modified channel cannot keep
+        // the alert below HIGH importance. The ringtone remains in AlarmSoundService.
+        const val CHANNEL_ID = "sunrise_wakeup_single_sound_v4"
         const val NOTIFICATION_ID = 4202
 
         fun ensureChannel(context: Context) {
