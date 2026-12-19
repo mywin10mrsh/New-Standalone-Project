@@ -334,40 +334,18 @@ class MainActivity : Activity() {
     }
 
     private fun ensureAlarmPermissions(): Boolean {
-        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
-            statusView.text = "اعلان‌های برنامه خاموش است؛ از تنظیمات اعلان‌های سپیده‌دم آن‌ها را روشن کن."
-            if (Build.VERSION.SDK_INT >= 33 &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                ActivityCompat.requestPermissions(
-                    this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS
-                )
-            } else {
-                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-            }
-            return false
-        }
-
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            statusView.text = "برای نمایش اعلان و صفحه آلارم، اجازه اعلان‌ها لازم است."
-            ActivityCompat.requestPermissions(
-                this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS
-            )
-            return false
-        }
-
+        // Exact alarm permission is required for reliable sunrise scheduling.
+        // Notification and full-screen permissions only affect presentation;
+        // they must never prevent the audible alarm from being scheduled.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
             if (!manager.canScheduleExactAlarms()) {
                 statusView.text = "دسترسی «زنگ هشدار و یادآورها» را فعال کن و دوباره بزن."
                 try {
-                    startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                        .setData(Uri.parse("package:$packageName")))
+                    startActivity(
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                            .setData(Uri.parse("package:$packageName"))
+                    )
                 } catch (_: Exception) {
                     statusView.text = "از تنظیمات گوشی، دسترسی زنگ هشدار و یادآورها را فعال کن."
                 }
@@ -375,13 +353,28 @@ class MainActivity : Activity() {
             }
         }
 
+        val notificationsEnabled =
+            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val postNotificationsGranted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+        if ((!notificationsEnabled || !postNotificationsGranted) && Build.VERSION.SDK_INT >= 33) {
+            // Ask for notification display permission, but keep scheduling the alarm:
+            // the alarm audio is started independently by AlarmSoundService.
+            if (postNotificationsGranted.not()) {
+                ActivityCompat.requestPermissions(
+                    this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS
+                )
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= 34) {
             val notificationManager =
                 getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             if (!notificationManager.canUseFullScreenIntent()) {
-                statusView.text = "برای بالا آمدن صفحهٔ آلارم روی صفحهٔ قفل، اجازهٔ تمام‌صفحه را روشن کن."
-                openFullScreenPermissionSettings()
-                return false
+                statusView.text =
+                    "هشدار: مجوز تمام‌صفحه خاموش است؛ آلارم صوتی همچنان زمان‌بندی می‌شود. برای نمایش صفحهٔ قفل، دکمهٔ مجوز تمام‌صفحه را فعال کن."
             }
         }
 
@@ -392,20 +385,8 @@ class MainActivity : Activity() {
             if (channel != null &&
                 channel.importance < android.app.NotificationManager.IMPORTANCE_HIGH
             ) {
-                statusView.text = "اولویت اعلان آلارم باید روی «بالا» باشد."
-                try {
-                    startActivity(
-                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                            .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmReceiver.CHANNEL_ID)
-                    )
-                } catch (_: Exception) {
-                    startActivity(
-                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                    )
-                }
-                return false
+                statusView.text =
+                    "هشدار: اولویت اعلان برای نمایش تمام‌صفحه پایین است؛ صدای مستقل آلارم زمان‌بندی می‌شود."
             }
         }
 
