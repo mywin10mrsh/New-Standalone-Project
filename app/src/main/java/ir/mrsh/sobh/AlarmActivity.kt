@@ -79,7 +79,7 @@ class AlarmActivity : android.app.Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, dp(72)
         ))
         setContentView(root)
-        AlarmSoundService.start(this)
+        startAlarmAudioSafely()
     }
 
     private fun applyAlarmWindowFlags() {
@@ -113,7 +113,12 @@ class AlarmActivity : android.app.Activity() {
         setIntent(intent)
         applyAlarmWindowFlags()
         // Restart/confirm the looping alarm audio when an existing alarm task is reused.
-        AlarmSoundService.start(this)
+        startAlarmAudioSafely()
+    }
+
+    private fun startAlarmAudioSafely() {
+        // A failed service start must not crash or hide the full-screen alarm UI.
+        runCatching { AlarmSoundService.start(this) }
     }
 
     private fun dismissAlarm() {
