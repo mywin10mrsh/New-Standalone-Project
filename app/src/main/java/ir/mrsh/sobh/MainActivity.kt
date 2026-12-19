@@ -489,6 +489,102 @@ class MainActivity : Activity() {
             "زمان آلارم: ${trigger.format(format)}  (۳۰ دقیقه قبل)"
     }
 
+
+    private fun renderUpcomingSunrises(point: Pair<Double, Double>?) {
+        if (!::upcomingTable.isInitialized) return
+        upcomingTable.removeAllViews()
+
+        if (point == null) {
+            val empty = TextView(this).apply {
+                text = "برای نمایش برنامهٔ ۱۴ روزه، ابتدا موقعیت خانه را ثبت کن."
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(android.graphics.Color.rgb(106, 109, 111))
+                setPadding(0, dp(12), 0, dp(12))
+            }
+            upcomingTable.addView(empty, matchWidthWrap())
+            return
+        }
+
+        val zone = ZoneId.systemDefault()
+        addScheduleRow("تاریخ", "طلوع", "آلارم", header = true)
+
+        val today = LocalDate.now(zone)
+        val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale("fa", "IR"))
+        for (offset in 0 until 14) {
+            val date = today.plusDays(offset.toLong())
+            val sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
+            val dateText = formatPersianDate(date, zone)
+            val sunriseText = sunrise?.format(timeFormat) ?: "—"
+            val alarmText = sunrise?.minusMinutes(30)?.format(timeFormat) ?: "—"
+            addScheduleRow(dateText, sunriseText, alarmText, header = false)
+        }
+    }
+
+    private fun addScheduleRow(
+        date: String,
+        sunrise: String,
+        alarm: String,
+        header: Boolean
+    ) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(9), dp(2), dp(9))
+            if (header) {
+                setBackgroundColor(android.graphics.Color.rgb(238, 233, 222))
+            }
+        }
+
+        fun cell(value: String, weight: Float, align: Int): TextView =
+            TextView(this).apply {
+                text = value
+                textSize = if (header) 12f else 11.5f
+                gravity = align or Gravity.CENTER_VERTICAL
+                setTextColor(
+                    if (header) android.graphics.Color.rgb(42, 59, 76)
+                    else android.graphics.Color.rgb(75, 82, 88)
+                )
+                if (header) typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setPadding(dp(2), 0, dp(2), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, weight
+                )
+            }
+
+        row.addView(cell(date, 2.2f, Gravity.RIGHT))
+        row.addView(cell(sunrise, 1f, Gravity.CENTER))
+        row.addView(cell(alarm, 1f, Gravity.CENTER))
+        upcomingTable.addView(row, matchWidthWrap())
+
+        if (!header) {
+            val divider = android.view.View(this).apply {
+                setBackgroundColor(android.graphics.Color.rgb(235, 233, 228))
+            }
+            upcomingTable.addView(divider, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+            ))
+        }
+    }
+
+    private fun formatPersianDate(date: LocalDate, zone: ZoneId): String {
+        return try {
+            val tz = java.util.TimeZone.getTimeZone(zone)
+            val formatter = android.icu.text.SimpleDateFormat(
+                "EEEE، d MMMM",
+                Locale("fa", "IR")
+            )
+            val persianCalendar = android.icu.util.PersianCalendar()
+            persianCalendar.timeZone = tz
+            formatter.calendar = persianCalendar
+            formatter.timeZone = tz
+            formatter.format(java.util.Date.from(date.atStartOfDay(zone).toInstant()))
+        } catch (_: Exception) {
+            date.format(DateTimeFormatter.ofPattern("EEE، yyyy/MM/dd", Locale("fa", "IR")))
+        }
+    }
+
     private fun chooseAlarmSound() {
         val prefs = getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE)
         val existing = prefs.getString(AppPrefs.SOUND_URI, null)?.let { Uri.parse(it) }
