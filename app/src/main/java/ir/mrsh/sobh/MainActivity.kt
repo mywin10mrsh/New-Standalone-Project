@@ -225,6 +225,22 @@ class MainActivity : Activity() {
     }
 
     private fun ensureAlarmPermissions(): Boolean {
+        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            statusView.text = "اعلان‌های برنامه خاموش است؛ از تنظیمات اعلان‌های سپیده‌دم آن‌ها را روشن کن."
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                ActivityCompat.requestPermissions(
+                    this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS
+                )
+            } else {
+                startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+            return false
+        }
+
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -250,19 +266,8 @@ class MainActivity : Activity() {
             }
         }
 
-        if (Build.VERSION.SDK_INT >= 34) {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
-            if (!manager.canUseFullScreenIntent()) {
-                statusView.text = "برای بازشدن صفحه تمام‌صفحه، اجازه اعلان تمام‌صفحه را فعال کن."
-                try {
-                    startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-                        .setData(Uri.parse("package:$packageName")))
-                } catch (_: Exception) {
-                    statusView.text = "از دسترسی‌های ویژه برنامه، اعلان تمام‌صفحه را فعال کن."
-                }
-                return false
-            }
-        }
+        // Full-screen presentation is optional. The foreground sound service and
+        // audible notification still deliver the alarm when Android blocks full-screen UI.
         return true
     }
 
@@ -288,7 +293,12 @@ class MainActivity : Activity() {
             return
         }
         updateAlarmStatusButton()
-        statusView.text = "آلارم روزانه فعال شد. زمان بعدی: ${AlarmScheduler.formatTrigger(trigger)}"
+        val fullScreenNote = if (
+            Build.VERSION.SDK_INT >= 34 &&
+            !(getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+                .canUseFullScreenIntent()
+        ) " (نمایش تمام‌صفحه محدود است، اما صدا و اعلان فعال‌اند.)" else ""
+        statusView.text = "آلارم روزانه فعال شد. زمان بعدی: ${AlarmScheduler.formatTrigger(trigger)}$fullScreenNote"
         refreshTimes()
     }
 
@@ -305,7 +315,12 @@ class MainActivity : Activity() {
             statusView.text = "آزمایش زمان‌بندی نشد؛ دسترسی آلارم دقیق را بررسی کن."
             return
         }
-        statusView.text = "آلارم آزمایشی تنظیم شد؛ حدود ۱ دقیقه دیگر زنگ می‌زند. این آزمایش آلارم روزانه را تغییر نمی‌دهد."
+        val fullScreenNote = if (
+            Build.VERSION.SDK_INT >= 34 &&
+            !(getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager)
+                .canUseFullScreenIntent()
+        ) " (صفحهٔ تمام‌صفحه ممکن است باز نشود، اما صدا و اعلان فعال‌اند.)" else ""
+        statusView.text = "آلارم آزمایشی تنظیم شد؛ حدود ۱ دقیقه دیگر زنگ می‌زند. این آزمایش آلارم روزانه را تغییر نمی‌دهد.$fullScreenNote"
     }
 
     private fun hasLocationPermission(): Boolean {

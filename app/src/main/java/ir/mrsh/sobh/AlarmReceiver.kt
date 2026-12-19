@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -25,6 +27,14 @@ class AlarmReceiver : BroadcastReceiver() {
             AppPrefs.location(context)?.let { (latitude, longitude) ->
                 AlarmScheduler.scheduleNext(context, latitude, longitude)
             }
+        }
+
+        // Keep playback in a foreground service so the alarm continues even if the UI
+        // cannot be launched as a full-screen activity by the operating system.
+        try {
+            AlarmSoundService.start(context)
+        } catch (_: Exception) {
+            // The audible notification channel below is the fallback.
         }
 
         val alarmScreen = Intent(context, AlarmActivity::class.java).apply {
@@ -49,7 +59,6 @@ class AlarmReceiver : BroadcastReceiver() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setSilent(true)
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .build()
@@ -57,27 +66,36 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
-            // The app asks for notification permission before it lets the user enable the alarm.
+            // The app checks notification access before enabling its alarms.
         }
     }
 
     companion object {
-        const val CHANNEL_ID = "sunrise_wakeup"
+        // A new channel ID is intentional: the previous channel was explicitly silent.
+        const val CHANNEL_ID = "sunrise_wakeup_audible_v2"
         const val NOTIFICATION_ID = 4202
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                     as NotificationManager
+                val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val alarmAudioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "آلارم بیداری قبل از طلوع",
+                    "صدای آلارم بیداری سپیده‌دم",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "نمایش صفحه تمام‌صفحه برای آلارم روزانه"
+                    description = "صدای هشدار و اعلان آلارم روزانه و آزمایشی"
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-                    setSound(null, null)
+                    setSound(alarmSound, alarmAudioAttributes)
                     enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 650, 350, 650, 650)
                 }
                 manager.createNotificationChannel(channel)
             }

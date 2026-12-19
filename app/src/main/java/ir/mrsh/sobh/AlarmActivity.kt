@@ -1,17 +1,10 @@
 package ir.mrsh.sobh
 
-import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.media.Ringtone
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -23,9 +16,6 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 class AlarmActivity : android.app.Activity() {
-    private var ringtone: Ringtone? = null
-    private var vibrator: Vibrator? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(
@@ -103,58 +93,18 @@ class AlarmActivity : android.app.Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, dp(72)
         ))
         setContentView(root)
-        startAlarmSound()
-    }
-
-    private fun startAlarmSound() {
-        val prefs = getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE)
-        val saved = prefs.getString(AppPrefs.SOUND_URI, null)
-        val uri = saved?.let { Uri.parse(it) }
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        ringtone = RingtoneManager.getRingtone(this, uri)
-            ?: RingtoneManager.getRingtone(
-                this,
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            )
-        ringtone?.let {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.isLooping = true
-            it.play()
-        }
-
-        vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createWaveform(
-                    longArrayOf(0, 650, 350, 650, 650), 0
-                ))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator?.vibrate(longArrayOf(0, 650, 350, 650, 650), 0)
-            }
-        } catch (_: SecurityException) {
-        }
+        AlarmSoundService.start(this)
     }
 
     private fun dismissAlarm() {
-        ringtone?.stop()
-        vibrator?.cancel()
+        AlarmSoundService.stop(this)
         NotificationManagerCompat.from(this).cancel(AlarmReceiver.NOTIFICATION_ID)
+        NotificationManagerCompat.from(this).cancel(AlarmSoundService.SERVICE_NOTIFICATION_ID)
         finishAndRemoveTask()
     }
 
     override fun onBackPressed() {
         // Deliberately keep the alarm screen active; dismissal is through the slider.
-    }
-
-    override fun onDestroy() {
-        ringtone?.stop()
-        vibrator?.cancel()
-        super.onDestroy()
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

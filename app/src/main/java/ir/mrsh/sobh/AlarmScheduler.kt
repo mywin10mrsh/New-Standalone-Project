@@ -49,14 +49,18 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager.setAlarmClock(
-            AlarmManager.AlarmClockInfo(trigger.toEpochMilli(), showPendingIntent),
-            alarmPendingIntent
-        )
+        try {
+            alarmManager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(trigger.toEpochMilli(), showPendingIntent),
+                alarmPendingIntent
+            )
+        } catch (_: SecurityException) {
+            return null
+        }
         return trigger.toEpochMilli()
     }
 
-    /** Separate request code/action keeps the five-minute test independent of the daily alarm. */
+    /** Separate request code/action keeps the one-minute test independent of the daily alarm. */
     fun scheduleTest(context: Context): Long? {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -64,7 +68,6 @@ object AlarmScheduler {
         ) return null
 
         val trigger = System.currentTimeMillis() + 60 * 1000L
-        AppPrefs.setTestArmed(context, true)
         val alarmPendingIntent = PendingIntent.getBroadcast(
             context,
             TEST_REQUEST_CODE,
@@ -77,10 +80,16 @@ object AlarmScheduler {
             Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        alarmManager.setAlarmClock(
-            AlarmManager.AlarmClockInfo(trigger, showPendingIntent),
-            alarmPendingIntent
-        )
+        try {
+            alarmManager.setAlarmClock(
+                AlarmManager.AlarmClockInfo(trigger, showPendingIntent),
+                alarmPendingIntent
+            )
+        } catch (_: SecurityException) {
+            AppPrefs.setTestArmed(context, false)
+            return null
+        }
+        AppPrefs.setTestArmed(context, true)
         return trigger
     }
 
@@ -105,8 +114,11 @@ object AlarmScheduler {
         testIntent.cancel()
         AppPrefs.setAlarmsEnabled(context, false)
         AppPrefs.setTestArmed(context, false)
+        AlarmSoundService.stop(context)
         androidx.core.app.NotificationManagerCompat.from(context)
             .cancel(AlarmReceiver.NOTIFICATION_ID)
+        androidx.core.app.NotificationManagerCompat.from(context)
+            .cancel(AlarmSoundService.SERVICE_NOTIFICATION_ID)
     }
 
     fun formatTrigger(epochMillis: Long): String {
