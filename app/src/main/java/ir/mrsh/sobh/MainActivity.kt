@@ -37,6 +37,9 @@ class MainActivity : Activity() {
     private lateinit var locationView: TextView
     private lateinit var timeView: TextView
     private lateinit var upcomingTable: LinearLayout
+    private lateinit var alarmStatusButton: Button
+    private val cityNameCache = mutableMapOf<String, String>()
+    private val cityLookupInProgress = mutableSetOf<String>()
     private val handler = Handler(Looper.getMainLooper())
     private var pendingTravelMode = false
 
@@ -52,17 +55,19 @@ class MainActivity : Activity() {
         buildScreen()
         refreshSavedLocation()
         refreshTimes()
+        updateAlarmStatusButton()
     }
 
     override fun onResume() {
         super.onResume()
         refreshSavedLocation()
         refreshTimes()
+        updateAlarmStatusButton()
     }
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(245, 242, 235))
+            background = IslamicDawnBackground(dark = false)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -140,9 +145,11 @@ class MainActivity : Activity() {
         }
         val homeModeButton = makeButton("پایان سفر و بازگشت به موقعیت خانه") { returnToHome() }
         val soundButton = makeButton("انتخاب صدای آلارم از گوشی") { chooseAlarmSound() }
-        val enableButton = makeButton("فعال‌سازی آلارم روزانه", primary = true) { activateAlarm() }
-        val disableButton = makeButton("غیرفعال‌سازی برنامه و لغو همه آلارم‌ها") { deactivateAlarm() }
-        val testButton = makeButton("آزمایش آلارم؛ زنگ بعد از ۵ دقیقه", primary = true) {
+        alarmStatusButton = makeButton("وضعیت برنامه", primary = true) {
+            if (AppPrefs.areAlarmsEnabled(this)) deactivateAlarm() else activateAlarm()
+            updateAlarmStatusButton()
+        }
+        val testButton = makeButton("آزمایش آلارم؛ زنگ بعد از ۱ دقیقه", primary = true) {
             scheduleTestAlarm()
         }
 
@@ -177,8 +184,7 @@ class MainActivity : Activity() {
         root.addView(travelButton, buttonParams())
         root.addView(homeModeButton, buttonParams())
         root.addView(soundButton, buttonParams())
-        root.addView(enableButton, buttonParams())
-        root.addView(disableButton, buttonParams())
+        root.addView(alarmStatusButton, buttonParams())
         root.addView(testButton, buttonParams())
         root.addView(statusView, matchWidthWrap())
         root.addView(method, matchWidthWrap())
@@ -200,6 +206,22 @@ class MainActivity : Activity() {
             )
             setOnClickListener { action() }
         }
+    }
+
+    private fun updateAlarmStatusButton() {
+        if (!::alarmStatusButton.isInitialized) return
+        val enabled = AppPrefs.areAlarmsEnabled(this)
+        alarmStatusButton.text = if (enabled) {
+            "● برنامه فعال است  |  لمس برای غیرفعال‌سازی"
+        } else {
+            "● برنامه غیرفعال است  |  لمس برای فعال‌سازی"
+        }
+        alarmStatusButton.setTextColor(android.graphics.Color.WHITE)
+        alarmStatusButton.background = rounded(
+            if (enabled) android.graphics.Color.rgb(40, 145, 75)
+            else android.graphics.Color.rgb(190, 55, 55),
+            dp(14).toFloat()
+        )
     }
 
     private fun ensureAlarmPermissions(): Boolean {
@@ -245,11 +267,15 @@ class MainActivity : Activity() {
     }
 
     private fun activateAlarm() {
-        if (!ensureAlarmPermissions()) return
+        if (!ensureAlarmPermissions()) {
+            updateAlarmStatusButton()
+            return
+        }
 
         val point = AppPrefs.location(this)
         if (point == null) {
             statusView.text = "اول موقعیت خانه را با GPS یا ورود دستی تنظیم کن."
+            updateAlarmStatusButton()
             return
         }
 
@@ -258,8 +284,10 @@ class MainActivity : Activity() {
         if (trigger == null) {
             AppPrefs.setAlarmsEnabled(this, false)
             statusView.text = "زمان طلوع برای این موقعیت محاسبه نشد یا اجازه آلارم دقیق فعال نیست."
+            updateAlarmStatusButton()
             return
         }
+        updateAlarmStatusButton()
         statusView.text = "آلارم روزانه فعال شد. زمان بعدی: ${AlarmScheduler.formatTrigger(trigger)}"
         refreshTimes()
     }
@@ -267,6 +295,7 @@ class MainActivity : Activity() {
     private fun deactivateAlarm() {
         AlarmScheduler.cancelAll(this)
         statusView.text = "برنامه غیرفعال شد؛ آلارم روزانه و آزمایشی لغو شدند."
+        updateAlarmStatusButton()
     }
 
     private fun scheduleTestAlarm() {
@@ -276,7 +305,7 @@ class MainActivity : Activity() {
             statusView.text = "آزمایش زمان‌بندی نشد؛ دسترسی آلارم دقیق را بررسی کن."
             return
         }
-        statusView.text = "آلارم آزمایشی تنظیم شد؛ حدود ۵ دقیقه دیگر زنگ می‌زند. این آزمایش آلارم روزانه را تغییر نمی‌دهد."
+        statusView.text = "آلارم آزمایشی تنظیم شد؛ حدود ۱ دقیقه دیگر زنگ می‌زند. این آزمایش آلارم روزانه را تغییر نمی‌دهد."
     }
 
     private fun hasLocationPermission(): Boolean {
@@ -449,7 +478,30 @@ class MainActivity : Activity() {
             ?: "ثبت نشده"
         val activeText = active?.let { "${formatCoordinate(it.first)}، ${formatCoordinate(it.second)}" }
             ?: "ثبت نشده"
-        locationView.text = "موقعیت خانه: $homeText\nمبنای فعلی ($mode): $activeText"
+        locationView.text =
+            "شهر خانه: ${cityName(home)}\nموقعیت خانه: $homeText\n\n" +
+            "شهر محل حضور ($mode): ${cityName(active)}\nمبنای محاسبه: $activeText"
+        resolveCityName(home)
+        if (active != home) resolveCityName(active)
+    }
+
+    private fun cityKey(point: Pair<Double, Double>): String =
+        String.format(Locale.US, "%.5f,%.5f", point.first, point.second)
+
+    private fun cityName(point: Pair<Double, Double>?): String {
+        if (point == null) return "ثبت نشده"
+        return cityNameCache[cityKey(point)] ?: "در حال تشخیص شهر…"
+    }
+
+    private fun resolveCityName(point: Pair<Double, Double>?) {
+        if (point == null) return
+        val key = cityKey(point)
+        if (cityNameCache.containsKey(key) || !cityLookupInProgress.add(key)) return
+        CityResolver.lookup(this, point.first, point.second) { name ->
+            cityLookupInProgress.remove(key)
+            cityNameCache[key] = name ?: "نام شهر شناسایی نشد"
+            if (!isFinishing) refreshSavedLocation()
+        }
     }
 
     private fun formatCoordinate(value: Double): String =
