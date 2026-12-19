@@ -5,6 +5,10 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -18,6 +22,8 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 class AlarmActivity : android.app.Activity() {
+    private var ringtone: Ringtone? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyAlarmWindowFlags()
@@ -106,26 +112,63 @@ class AlarmActivity : android.app.Activity() {
     override fun onResume() {
         super.onResume()
         applyAlarmWindowFlags()
+        if (ringtone == null || ringtone?.isPlaying != true) startAlarmAudioSafely()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         applyAlarmWindowFlags()
-        // Restart/confirm the looping alarm audio when an existing alarm task is reused.
         startAlarmAudioSafely()
     }
 
     private fun startAlarmAudioSafely() {
-        // A failed service start must not crash or hide the full-screen alarm UI.
-        runCatching { AlarmSoundService.start(this) }
+        stopAlarmAudio()
+        val preferences = getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE)
+        val savedUri = preferences.getString(AppPrefs.SOUND_URI, null)
+            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val selectedUri = savedUri ?: defaultUri
+
+        var selected = selectedUri?.let {
+            runCatching { RingtoneManager.getRingtone(this, it) }.getOrNull()
+        }
+        if (selected == null && defaultUri != null && defaultUri != selectedUri) {
+            selected = runCatching {
+                RingtoneManager.getRingtone(this, defaultUri)
+            }.getOrNull()
+        }
+
+        ringtone = selected
+        selected?.let { tone ->
+            runCatching {
+                tone.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) tone.isLooping = true
+                tone.play()
+            }
+        }
+    }
+
+    private fun stopAlarmAudio() {
+        runCatching { ringtone?.stop() }
+        ringtone = null
     }
 
     private fun dismissAlarm() {
-        AlarmSoundService.stop(this)
+        stopAlarmAudio()
         NotificationManagerCompat.from(this).cancel(AlarmReceiver.NOTIFICATION_ID)
-        NotificationManagerCompat.from(this).cancel(AlarmSoundService.SERVICE_NOTIFICATION_ID)
         finishAndRemoveTask()
+    }
+
+    override fun onDestroy() {
+        stopAlarmAudio()
+        super.onDestroy()
     }
 
     override fun onBackPressed() {
