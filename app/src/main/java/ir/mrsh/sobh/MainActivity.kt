@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var alarmStatusButton: Button
     private lateinit var locationModeButton: Button
     private lateinit var fullScreenPermissionButton: Button
+    private lateinit var lockScreenSettingsButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val cityLookupsStarted = mutableSetOf<String>()
 
@@ -156,6 +157,9 @@ class MainActivity : Activity() {
         fullScreenPermissionButton = makeButton("اجازه نمایش تمام‌صفحه آلارم") {
             openFullScreenPermissionSettings()
         }
+        lockScreenSettingsButton = makeButton("تنظیمات صفحه‌قفل گوشی") {
+            openLockScreenSettings()
+        }
         val testButton = makeButton("آزمایش آلارم؛ زنگ بعد از ۱ دقیقه", primary = true) {
             scheduleTestAlarm()
         }
@@ -192,6 +196,7 @@ class MainActivity : Activity() {
         root.addView(soundButton, buttonParams())
         root.addView(alarmStatusButton, buttonParams())
         root.addView(fullScreenPermissionButton, buttonParams())
+        root.addView(lockScreenSettingsButton, buttonParams())
         root.addView(testButton, buttonParams())
         root.addView(statusView, matchWidthWrap())
         root.addView(method, matchWidthWrap())
@@ -241,14 +246,24 @@ class MainActivity : Activity() {
         fullScreenPermissionButton.visibility = android.view.View.VISIBLE
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
         val allowed = manager.canUseFullScreenIntent()
-        fullScreenPermissionButton.text = if (allowed) {
-            "● نمایش تمام‌صفحه آلارم مجاز است"
-        } else {
-            "● نمایش تمام‌صفحه خاموش است  |  لمس برای فعال‌سازی"
+        val notificationsEnabled =
+            androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val channel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.getNotificationChannel(AlarmReceiver.CHANNEL_ID)
+        } else null
+        val channelReady = channel == null ||
+            channel.importance >= android.app.NotificationManager.IMPORTANCE_HIGH
+
+        val ready = allowed && notificationsEnabled && channelReady
+        fullScreenPermissionButton.text = when {
+            !allowed -> "● اجازهٔ تمام‌صفحه خاموش است  |  لمس برای فعال‌سازی"
+            !notificationsEnabled -> "● اعلان‌های برنامه خاموش است"
+            !channelReady -> "● اولویت اعلان آلارم پایین است"
+            else -> "● مجوز تمام‌صفحه و اولویت اعلان فعال است"
         }
         fullScreenPermissionButton.setTextColor(android.graphics.Color.WHITE)
         fullScreenPermissionButton.background = rounded(
-            if (allowed) android.graphics.Color.rgb(40, 145, 75)
+            if (ready) android.graphics.Color.rgb(40, 145, 75)
             else android.graphics.Color.rgb(190, 105, 35),
             dp(14).toFloat()
         )
@@ -282,6 +297,23 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 statusView.text = "از تنظیمات گوشی وارد دسترسی‌های ویژهٔ برنامه‌ها و سپس اعلان‌های تمام‌صفحهٔ سپیده‌دم شو."
             }
+        }
+    }
+
+    private fun openLockScreenSettings() {
+        statusView.text =
+            "برای نمایش صفحهٔ آلارم روی قفل گوشی، در صفحهٔ اطلاعات سپیده‌دم این موارد را فعال کن: " +
+            "نمایش روی صفحهٔ قفل، پنجره‌های بازشو در پس‌زمینه و شروع خودکار/فعالیت پس‌زمینه. " +
+            "همچنین اعلان سپیده‌دم را در اعلان‌های صفحهٔ قفل مجاز کن."
+
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            statusView.text =
+                "تنظیمات > برنامه‌ها > سپیده‌دم > سایر مجوزها؛ «نمایش روی صفحهٔ قفل» و «نمایش پنجرهٔ بازشو» را فعال کن."
         }
     }
 
@@ -349,6 +381,30 @@ class MainActivity : Activity() {
             if (!notificationManager.canUseFullScreenIntent()) {
                 statusView.text = "برای بالا آمدن صفحهٔ آلارم روی صفحهٔ قفل، اجازهٔ تمام‌صفحه را روشن کن."
                 openFullScreenPermissionSettings()
+                return false
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationManager =
+                getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val channel = notificationManager.getNotificationChannel(AlarmReceiver.CHANNEL_ID)
+            if (channel != null &&
+                channel.importance < android.app.NotificationManager.IMPORTANCE_HIGH
+            ) {
+                statusView.text = "اولویت اعلان آلارم باید روی «بالا» باشد."
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmReceiver.CHANNEL_ID)
+                    )
+                } catch (_: Exception) {
+                    startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    )
+                }
                 return false
             }
         }

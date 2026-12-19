@@ -35,10 +35,11 @@ class AlarmReceiver : BroadcastReceiver() {
             // The audible notification channel below is the fallback.
         }
 
+        // A fresh task prevents Android from reusing a stale screen beneath the keyguard.
         val alarmScreen = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION
         }
         val fullScreenPendingIntent = android.app.PendingIntent.getActivity(
             context,
