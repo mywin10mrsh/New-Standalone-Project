@@ -1,16 +1,15 @@
 package ir.mrsh.sobh
 
-import android.app.BroadcastReceiver
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.content.BroadcastReceiver as SystemBroadcastReceiver
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
-class AlarmReceiver : SystemBroadcastReceiver() {
+class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != AlarmScheduler.ACTION_ALARM) return
 
