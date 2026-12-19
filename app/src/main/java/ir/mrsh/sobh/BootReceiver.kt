@@ -15,6 +15,7 @@ class BootReceiver : BroadcastReceiver() {
             )
         ) return
 
+        if (!AppPrefs.areAlarmsEnabled(context)) return
         AppPrefs.location(context)?.let { (latitude, longitude) ->
             AlarmScheduler.scheduleNext(context, latitude, longitude)
         }
