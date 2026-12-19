@@ -12,8 +12,10 @@ import java.time.format.DateTimeFormatter
 
 object AlarmScheduler {
     const val ACTION_ALARM = "ir.mrsh.sobh.ACTION_SUNRISE_ALARM"
+    const val ACTION_TEST = "ir.mrsh.sobh.ACTION_TEST_ALARM"
     private const val ALARM_REQUEST_CODE = 4107
     private const val MAIN_REQUEST_CODE = 4108
+    private const val TEST_REQUEST_CODE = 4109
 
     fun scheduleNext(context: Context, latitude: Double, longitude: Double): Long? {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -34,21 +36,16 @@ object AlarmScheduler {
             .firstOrNull { it.isAfter(now) }
             ?: return null
 
-        val alarmIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = ACTION_ALARM
-        }
         val alarmPendingIntent = PendingIntent.getBroadcast(
             context,
             ALARM_REQUEST_CODE,
-            alarmIntent,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_ALARM),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val showIntent = Intent(context, MainActivity::class.java)
         val showPendingIntent = PendingIntent.getActivity(
             context,
             MAIN_REQUEST_CODE,
-            showIntent,
+            Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -57,6 +54,33 @@ object AlarmScheduler {
             alarmPendingIntent
         )
         return trigger.toEpochMilli()
+    }
+
+    /** Separate request code/action keeps the five-minute test independent of the daily alarm. */
+    fun scheduleTest(context: Context): Long? {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !alarmManager.canScheduleExactAlarms()
+        ) return null
+
+        val trigger = System.currentTimeMillis() + 5 * 60 * 1000L
+        val alarmPendingIntent = PendingIntent.getBroadcast(
+            context,
+            TEST_REQUEST_CODE,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEST),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val showPendingIntent = PendingIntent.getActivity(
+            context,
+            MAIN_REQUEST_CODE,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.setAlarmClock(
+            AlarmManager.AlarmClockInfo(trigger, showPendingIntent),
+            alarmPendingIntent
+        )
+        return trigger
     }
 
     fun formatTrigger(epochMillis: Long): String {
