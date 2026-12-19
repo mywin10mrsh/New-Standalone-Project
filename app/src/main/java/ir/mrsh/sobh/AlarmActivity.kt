@@ -50,7 +50,7 @@ class AlarmActivity : android.app.Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(28), dp(44), dp(28), dp(34))
-            setBackgroundColor(android.graphics.Color.rgb(16, 29, 47))
+            background = IslamicDawnBackground(dark = true)
         }
 
         val eyebrow = TextView(this).apply {
