@@ -14,6 +14,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         if (action != AlarmScheduler.ACTION_ALARM && action != AlarmScheduler.ACTION_TEST) return
 
+        if (action == AlarmScheduler.ACTION_ALARM && !AppPrefs.areAlarmsEnabled(context)) return
+        if (action == AlarmScheduler.ACTION_TEST && !AppPrefs.isTestArmed(context)) return
+        if (action == AlarmScheduler.ACTION_TEST) AppPrefs.setTestArmed(context, false)
+
         ensureChannel(context)
 
         // Only the daily sunrise alarm schedules the next sunrise. Test alarms stay isolated.
