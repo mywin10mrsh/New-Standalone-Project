@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var upcomingTable: LinearLayout
     private lateinit var alarmStatusButton: Button
     private lateinit var locationModeButton: Button
+    private lateinit var fullScreenPermissionButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val cityLookupsStarted = mutableSetOf<String>()
 
@@ -57,6 +58,7 @@ class MainActivity : Activity() {
         refreshTimes()
         updateAlarmStatusButton()
         updateLocationModeButton()
+        updateFullScreenPermissionButton()
     }
 
     override fun onResume() {
@@ -65,6 +67,7 @@ class MainActivity : Activity() {
         refreshTimes()
         updateAlarmStatusButton()
         updateLocationModeButton()
+        updateFullScreenPermissionButton()
     }
 
     private fun buildScreen() {
@@ -150,6 +153,9 @@ class MainActivity : Activity() {
             if (AppPrefs.areAlarmsEnabled(this)) deactivateAlarm() else activateAlarm()
             updateAlarmStatusButton()
         }
+        fullScreenPermissionButton = makeButton("اجازه نمایش تمام‌صفحه آلارم") {
+            openFullScreenPermissionSettings()
+        }
         val testButton = makeButton("آزمایش آلارم؛ زنگ بعد از ۱ دقیقه", primary = true) {
             scheduleTestAlarm()
         }
@@ -185,6 +191,7 @@ class MainActivity : Activity() {
         root.addView(locationModeButton, buttonParams())
         root.addView(soundButton, buttonParams())
         root.addView(alarmStatusButton, buttonParams())
+        root.addView(fullScreenPermissionButton, buttonParams())
         root.addView(testButton, buttonParams())
         root.addView(statusView, matchWidthWrap())
         root.addView(method, matchWidthWrap())
@@ -222,6 +229,60 @@ class MainActivity : Activity() {
             else android.graphics.Color.rgb(190, 55, 55),
             dp(14).toFloat()
         )
+    }
+
+    private fun updateFullScreenPermissionButton() {
+        if (!::fullScreenPermissionButton.isInitialized) return
+        if (Build.VERSION.SDK_INT < 34) {
+            fullScreenPermissionButton.visibility = android.view.View.GONE
+            return
+        }
+
+        fullScreenPermissionButton.visibility = android.view.View.VISIBLE
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        val allowed = manager.canUseFullScreenIntent()
+        fullScreenPermissionButton.text = if (allowed) {
+            "● نمایش تمام‌صفحه آلارم مجاز است"
+        } else {
+            "● نمایش تمام‌صفحه خاموش است  |  لمس برای فعال‌سازی"
+        }
+        fullScreenPermissionButton.setTextColor(android.graphics.Color.WHITE)
+        fullScreenPermissionButton.background = rounded(
+            if (allowed) android.graphics.Color.rgb(40, 145, 75)
+            else android.graphics.Color.rgb(190, 105, 35),
+            dp(14).toFloat()
+        )
+    }
+
+    private fun openFullScreenPermissionSettings() {
+        if (Build.VERSION.SDK_INT < 34) {
+            statusView.text = "در نسخهٔ اندروید این گوشی، مجوز جداگانهٔ تمام‌صفحه وجود ندارد."
+            return
+        }
+
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (manager.canUseFullScreenIntent()) {
+            statusView.text = "اجازهٔ نمایش تمام‌صفحه آلارم از قبل روشن است."
+            updateFullScreenPermissionButton()
+            return
+        }
+
+        statusView.text = "در صفحهٔ تنظیمات، اجازهٔ نمایش اعلان تمام‌صفحه را برای سپیده‌دم روشن کن؛ سپس به برنامه برگرد."
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(Uri.parse("package:$packageName"))
+                )
+            } catch (_: Exception) {
+                statusView.text = "از تنظیمات گوشی وارد دسترسی‌های ویژهٔ برنامه‌ها و سپس اعلان‌های تمام‌صفحهٔ سپیده‌دم شو."
+            }
+        }
     }
 
     private fun updateLocationModeButton() {
@@ -282,8 +343,16 @@ class MainActivity : Activity() {
             }
         }
 
-        // Full-screen presentation is optional. The foreground sound service and
-        // audible notification still deliver the alarm when Android blocks full-screen UI.
+        if (Build.VERSION.SDK_INT >= 34) {
+            val notificationManager =
+                getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (!notificationManager.canUseFullScreenIntent()) {
+                statusView.text = "برای بالا آمدن صفحهٔ آلارم روی صفحهٔ قفل، اجازهٔ تمام‌صفحه را روشن کن."
+                openFullScreenPermissionSettings()
+                return false
+            }
+        }
+
         return true
     }
 
