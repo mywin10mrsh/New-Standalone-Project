@@ -487,6 +487,7 @@ class MainActivity : Activity() {
         val format = DateTimeFormatter.ofPattern("HH:mm")
         timeView.text = "طلوع آفتاب: ${sunrise.format(format)}\n" +
             "زمان آلارم: ${trigger.format(format)}  (۳۰ دقیقه قبل)"
+        renderUpcomingSunrises(point)
     }
 
 
