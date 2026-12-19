@@ -7,9 +7,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -25,24 +22,15 @@ class AlarmReceiver : BroadcastReceiver() {
 
         ensureChannel(context)
 
-        // Keep the daily sunrise schedule rolling independently of test alarms.
+        // Keep the next daily alarm scheduled before displaying the current one.
         if (action == AlarmScheduler.ACTION_ALARM) {
             AppPrefs.location(context)?.let { (latitude, longitude) ->
                 AlarmScheduler.scheduleNext(context, latitude, longitude)
             }
         }
 
-        // setAlarmClock() is an explicit user-facing exact-alarm exemption:
-        // it is allowed to start a foreground service while the app is in background.
-        // Start looping audio here so sound does not depend on the full-screen UI.
-        val serviceStarted = try {
-            AlarmSoundService.start(context)
-            true
-        } catch (_: Exception) {
-            false
-        }
-
-        // Follow the proven "نماز من" full-screen alarm pattern.
+        // Match the proven نماز من flow: a high-priority full-screen notification
+        // launches AlarmActivity, and the Activity itself owns the looping ringtone.
         val alarmScreen = Intent(context, AlarmActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -61,10 +49,7 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.getActivity(context, 4201, alarmScreen, pendingIntentFlags)
         }
 
-        // Silent channel when the looping service started (avoids duplicate audio).
-        // Audible fallback channel is used only if Android refused the service start.
-        val channelId = if (serviceStarted) CHANNEL_ID else FALLBACK_CHANNEL_ID
-        val notification = NotificationCompat.Builder(context, channelId)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("زمان بیداری")
             .setContentText("برای شروع روز آماده شو.")
@@ -81,56 +66,33 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
-            // Audio service is independent of notification permission.
+            // Notification permission is needed by Android to show the full-screen Activity.
         }
     }
 
     companion object {
-        const val CHANNEL_ID = "sunrise_wakeup_alarm_v6"
-        const val FALLBACK_CHANNEL_ID = "sunrise_wakeup_audible_fallback_v1"
+        // New ID is intentional: Android notification-channel sound settings are immutable.
+        const val CHANNEL_ID = "sunrise_wakeup_alarm_v7"
         const val NOTIFICATION_ID = 4202
-
-        private fun selectedAlarmUri(context: Context): Uri? {
-            val saved = context.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE)
-                .getString(AppPrefs.SOUND_URI, null)
-            return saved?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as NotificationManager
-            val silent = NotificationChannel(
+            val channel = NotificationChannel(
                 CHANNEL_ID,
-                "نمایش صفحهٔ آلارم سپیده‌دم",
+                "هشدار بیدارباش سپیده‌دم",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "اعلان تمام‌صفحه؛ صدای اصلی از سرویس آلارم پخش می‌شود."
+                description = "هشدار صوتی و نمایش تمام‌صفحهٔ آلارم سپیده‌دم"
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-                setSound(null, null)
-                enableVibration(false)
-            }
-            manager.createNotificationChannel(silent)
-
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            val fallback = NotificationChannel(
-                FALLBACK_CHANNEL_ID,
-                "صدای پشتیبان آلارم سپیده‌دم",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "صدای پشتیبان در صورت شروع نشدن سرویس اصلی آلارم"
-                lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-                setSound(selectedAlarmUri(context), attrs)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 500, 250, 500, 500)
+                // Do not silence this channel. It is the audible safety net if Android
+                // does not launch the full-screen Activity for any reason.
             }
-            manager.createNotificationChannel(fallback)
+            manager.createNotificationChannel(channel)
         }
     }
 }
