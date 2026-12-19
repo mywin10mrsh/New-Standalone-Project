@@ -5,8 +5,6 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -59,6 +57,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
+            .setSilent(true)
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .build()
@@ -71,31 +70,24 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        // A new channel ID is intentional: the previous channel was explicitly silent.
-        const val CHANNEL_ID = "sunrise_wakeup_audible_v2"
+        // A fresh silent channel prevents Android's default alert from mixing
+        // with the single ringtone selected by the user inside the app.
+        const val CHANNEL_ID = "sunrise_wakeup_single_sound_v3"
         const val NOTIFICATION_ID = 4202
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                     as NotificationManager
-                val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val alarmAudioAttributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "صدای آلارم بیداری سپیده‌دم",
+                    "اعلان بی‌صدای آلارم سپیده‌دم",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "صدای هشدار و اعلان آلارم روزانه و آزمایشی"
+                    description = "صدای آلارم فقط از صدای انتخاب‌شده داخل برنامه پخش می‌شود."
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-                    setSound(alarmSound, alarmAudioAttributes)
-                    enableVibration(true)
-                    vibrationPattern = longArrayOf(0, 650, 350, 650, 650)
+                    setSound(null, null)
+                    enableVibration(false)
                 }
                 manager.createNotificationChannel(channel)
             }

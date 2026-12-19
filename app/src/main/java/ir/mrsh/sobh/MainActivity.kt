@@ -41,7 +41,7 @@ class MainActivity : Activity() {
     private lateinit var alarmStatusButton: Button
     private lateinit var locationModeButton: Button
     private val handler = Handler(Looper.getMainLooper())
-    private var pendingTravelMode = false
+    private val cityLookupsStarted = mutableSetOf<String>()
 
     companion object {
         private const val REQUEST_LOCATION = 501
@@ -69,7 +69,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            background = IslamicDawnBackground(dark = false)
+            background = IslamicDawnBackground(this)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -140,11 +140,10 @@ class MainActivity : Activity() {
         sunriseScheduleCard.addView(scheduleSubtitle, matchWidthWrap())
         sunriseScheduleCard.addView(upcomingTable, matchWidthWrap())
 
-        val homeGpsButton = makeButton("ثبت موقعیت خانه با GPS") { fetchLocation(saveAsTravel = false) }
         val manualHomeButton = makeButton("انتخاب استان و شهر خانه") { showManualHomeDialog() }
         locationModeButton = makeButton("حالت خانه", primary = true) {
             if (AppPrefs.isTravelMode(this)) returnToHome()
-            else fetchLocation(saveAsTravel = true)
+            else fetchLocation()
         }
         val soundButton = makeButton("انتخاب صدای آلارم از گوشی") { chooseAlarmSound() }
         alarmStatusButton = makeButton("وضعیت برنامه", primary = true) {
@@ -182,7 +181,6 @@ class MainActivity : Activity() {
         root.addView(sunriseScheduleCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(18) })
-        root.addView(homeGpsButton, buttonParams())
         root.addView(manualHomeButton, buttonParams())
         root.addView(locationModeButton, buttonParams())
         root.addView(soundButton, buttonParams())
@@ -232,7 +230,7 @@ class MainActivity : Activity() {
         locationModeButton.text = if (travelling) {
             "● حالت سفر فعال است  |  لمس برای بازگشت به خانه"
         } else {
-            "● حالت خانه فعال است  |  لمس برای شروع سفر"
+            "● حالت خانه فعال است  |  لمس برای شروع سفر و دریافت GPS"
         }
         locationModeButton.setTextColor(android.graphics.Color.WHITE)
         locationModeButton.background = rounded(
@@ -348,15 +346,14 @@ class MainActivity : Activity() {
             PackageManager.PERMISSION_GRANTED
     }
 
-    private fun fetchLocation(saveAsTravel: Boolean) {
-        pendingTravelMode = saveAsTravel
+    private fun fetchLocation() {
         if (!hasLocationPermission()) {
             ActivityCompat.requestPermissions(
                 this,
                 arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
                 REQUEST_LOCATION
             )
-            statusView.text = "برای دریافت موقعیت، اجازه دسترسی را بده."
+            statusView.text = "برای حالت سفر، اجازه دریافت موقعیت را بده."
             return
         }
 
@@ -371,7 +368,7 @@ class MainActivity : Activity() {
 
         val cached = providers.mapNotNull { provider ->
             try { manager.getLastKnownLocation(provider) } catch (_: SecurityException) { null }
-        }.filter { System.currentTimeMillis() - it.time <= 15 * 60 * 1000L }
+        }.filter { System.currentTimeMillis() - it.time <= 5 * 60 * 1000L }
             .maxByOrNull { it.time }
 
         var received = false
@@ -381,7 +378,7 @@ class MainActivity : Activity() {
                 received = true
                 manager.removeUpdates(this)
                 handler.removeCallbacksAndMessages(null)
-                saveLocation(location, saveAsTravel)
+                saveTravelLocation(location)
             }
             @Deprecated("Deprecated by Android")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
@@ -404,48 +401,26 @@ class MainActivity : Activity() {
             if (!received) {
                 manager.removeUpdates(listener)
                 if (cached != null) {
-                    saveLocation(cached, saveAsTravel)
-                    statusView.text = "آخرین موقعیت تازه گوشی ذخیره شد؛ برای دقت بیشتر GPS را روشن نگه دار."
+                    saveTravelLocation(cached)
+                    statusView.text = "آخرین موقعیت تازه گوشی برای سفر ذخیره شد؛ نام شهر هم در حال تشخیص است."
                 } else {
                     statusView.text = "موقعیت دریافت نشد؛ GPS را روشن کن و دوباره تلاش کن."
                 }
             }
         }, 20_000)
 
-        statusView.text = if (saveAsTravel) {
-            "در حال یافتن موقعیت فعلی برای حالت سفر…"
-        } else {
-            "در حال دریافت موقعیت خانه از GPS…"
-        }
+        statusView.text = "در حال یافتن موقعیت فعلی برای حالت سفر با GPS…"
     }
 
-    private fun saveLocation(location: Location, saveAsTravel: Boolean) {
+    private fun saveTravelLocation(location: Location) {
         val point = location.latitude to location.longitude
-        if (saveAsTravel) {
-            AppPrefs.saveTravelLocation(this, point.first, point.second)
-        } else {
-            AppPrefs.saveHomeLocation(this, point.first, point.second)
-        }
+        AppPrefs.saveTravelLocation(this, point.first, point.second)
         refreshSavedLocation()
         refreshTimes()
         updateLocationModeButton()
         rescheduleActiveAlarmIfPossible()
-
-        CityResolver.lookupLiveLocation(this, point.first, point.second) { cityName ->
-            if (!cityName.isNullOrBlank()) {
-                if (saveAsTravel) AppPrefs.setTravelCityName(this, cityName)
-                else AppPrefs.setHomeCityName(this, cityName)
-                refreshSavedLocation()
-            } else {
-                statusView.text = "موقعیت ذخیره شد؛ نام شهر از سرویس مکان‌یابی دریافت نشد."
-            }
-        }
-
-        statusView.text = if (saveAsTravel) {
-            "حالت سفر فعال شد و موقعیت فعلی برای محاسبه طلوع ذخیره شد."
-        } else {
-            "موقعیت خانه ذخیره شد و مبنای محاسبه قرار گرفت."
-        }
+        statusView.text = "حالت سفر فعال شد؛ موقعیت ذخیره شد و نام شهر در حال تشخیص است."
+        resolveSavedCityName(point, isTravel = true)
     }
 
     private fun showManualHomeDialog() {
@@ -594,11 +569,14 @@ class MainActivity : Activity() {
             ?: "ثبت نشده"
         val activeText = active?.let { "${formatCoordinate(it.first)}، ${formatCoordinate(it.second)}" }
             ?: "ثبت نشده"
-        val homeCity = AppPrefs.homeCityName(this) ?: "از GPS تشخیص داده نشده"
+        val homeCity = AppPrefs.homeCityName(this)
+            ?: if (home == null) "ثبت نشده" else "در حال تشخیص شهر…"
         val activeCity = if (travelling) {
-            AppPrefs.travelCityName(this) ?: "در حال تشخیص شهر…"
+            AppPrefs.travelCityName(this)
+                ?: if (active == null) "ثبت نشده" else "در حال تشخیص شهر…"
         } else {
-            AppPrefs.homeCityName(this) ?: "از GPS تشخیص داده نشده"
+            AppPrefs.homeCityName(this)
+                ?: if (home == null) "ثبت نشده" else "در حال تشخیص شهر…"
         }
         val activeProvince = if (travelling) AppPrefs.travelProvinceName(this)
             else AppPrefs.homeProvinceName(this)
@@ -608,6 +586,34 @@ class MainActivity : Activity() {
         locationView.text =
             "شهر خانه: $homeCity\nموقعیت خانه: $homeText\n\n" +
             "شهر محل حضور ($mode): $activeCityLabel\nمبنای محاسبه: $activeText"
+
+        if (home != null && AppPrefs.homeCityName(this).isNullOrBlank()) {
+            resolveSavedCityName(home, isTravel = false)
+        }
+        val travel = AppPrefs.travelLocation(this)
+        if (travel != null && AppPrefs.travelCityName(this).isNullOrBlank()) {
+            resolveSavedCityName(travel, isTravel = true)
+        }
+    }
+
+    private fun resolveSavedCityName(point: Pair<Double, Double>, isTravel: Boolean) {
+        val key = (if (isTravel) "travel:" else "home:") +
+            String.format(Locale.US, "%.5f,%.5f", point.first, point.second)
+        if (!cityLookupsStarted.add(key)) return
+
+        CityResolver.lookupLiveLocation(this, point.first, point.second) { cityName ->
+            if (isFinishing || isDestroyed) return@lookupLiveLocation
+            if (cityName.isNullOrBlank()) {
+                cityLookupsStarted.remove(key)
+                if (::statusView.isInitialized) {
+                    statusView.text = "موقعیت ذخیره شد؛ نام شهر هنوز از سرویس نقشه دریافت نشده است."
+                }
+                return@lookupLiveLocation
+            }
+            if (isTravel) AppPrefs.setTravelCityName(this, cityName)
+            else AppPrefs.setHomeCityName(this, cityName)
+            refreshSavedLocation()
+        }
     }
 
     private fun formatCoordinate(value: Double): String =
@@ -617,7 +623,7 @@ class MainActivity : Activity() {
         if (!::timeView.isInitialized) return
         val point = AppPrefs.location(this)
         if (point == null) {
-            timeView.text = "ابتدا موقعیت خانه را با GPS یا ورود دستی ثبت کن."
+            timeView.text = "ابتدا شهر خانه را از فهرست استان‌ها و شهرها انتخاب کن."
             renderUpcomingSunrises(null)
             return
         }
@@ -824,8 +830,8 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
             REQUEST_LOCATION -> {
-                if (hasLocationPermission()) fetchLocation(pendingTravelMode)
-                else statusView.text = "بدون اجازه موقعیت، زمان طلوع محاسبه نمی‌شود."
+                if (hasLocationPermission()) fetchLocation()
+                else statusView.text = "بدون اجازه موقعیت، حالت سفر نمی‌تواند موقعیت را دریافت کند."
             }
             REQUEST_NOTIFICATIONS -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {

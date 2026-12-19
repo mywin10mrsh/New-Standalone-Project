@@ -28,8 +28,8 @@ class AlarmActivity : android.app.Activity() {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         }
-        window.statusBarColor = android.graphics.Color.rgb(16, 29, 47)
-        window.navigationBarColor = android.graphics.Color.rgb(16, 29, 47)
+        window.statusBarColor = android.graphics.Color.rgb(220, 239, 255)
+        window.navigationBarColor = android.graphics.Color.rgb(255, 249, 239)
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -41,20 +41,20 @@ class AlarmActivity : android.app.Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(28), dp(44), dp(28), dp(34))
-            background = IslamicDawnBackground(dark = true)
+            background = IslamicDawnBackground(this)
         }
 
         val eyebrow = TextView(this).apply {
             text = "وقت شروع روز رسیده"
             textSize = 17f
-            setTextColor(android.graphics.Color.rgb(215, 226, 239))
+            setTextColor(android.graphics.Color.rgb(35, 67, 99))
             gravity = Gravity.CENTER
         }
         val title = TextView(this).apply {
             text = "صبح بخیر"
             textSize = 34f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(android.graphics.Color.rgb(24, 53, 83))
             gravity = Gravity.CENTER
             setPadding(0, dp(18), 0, dp(12))
         }
@@ -62,21 +62,21 @@ class AlarmActivity : android.app.Activity() {
             text = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
             textSize = 54f
             typeface = android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL)
-            setTextColor(android.graphics.Color.rgb(241, 209, 137))
+            setTextColor(android.graphics.Color.rgb(176, 113, 28))
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(34))
         }
         val reminder = TextView(this).apply {
             text = "نمازت را بخوان و روزت را با آرامش شروع کن."
             textSize = 16f
-            setTextColor(android.graphics.Color.rgb(215, 226, 239))
+            setTextColor(android.graphics.Color.rgb(35, 67, 99))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(58))
         }
         val sliderLabel = TextView(this).apply {
             text = "برای قطع آلارم، نوار را تا انتها به راست بکش"
             textSize = 15f
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(android.graphics.Color.rgb(24, 53, 83))
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, dp(18))
         }

@@ -24,7 +24,8 @@ object CityResolver {
         callback: (String?) -> Unit
     ) {
         Thread {
-            val city = reverseWithAndroidGeocoder(context, latitude, longitude)
+            val city = reverseWithNominatim(latitude, longitude)
+                ?: reverseWithAndroidGeocoder(context, latitude, longitude)
                 ?: reverseWithBigDataCloud(latitude, longitude)
             Handler(Looper.getMainLooper()).post { callback(city) }
         }.start()
@@ -44,6 +45,26 @@ object CityResolver {
             }
             Handler(Looper.getMainLooper()).post { callback(result) }
         }.start()
+    }
+
+    /**
+     * OpenStreetMap reverse lookup is used first because some Android builds ship
+     * without a usable local geocoder backend.
+     */
+    private fun reverseWithNominatim(latitude: Double, longitude: Double): String? {
+        val url = "https://nominatim.openstreetmap.org/reverse" +
+            "?format=jsonv2&addressdetails=1&zoom=10" +
+            "&lat=$latitude&lon=$longitude&accept-language=fa,en"
+        val json = getJson(url) ?: return null
+        val address = json.optJSONObject("address") ?: return null
+        return firstNonBlank(
+            address.optString("city"),
+            address.optString("town"),
+            address.optString("village"),
+            address.optString("municipality"),
+            address.optString("county"),
+            address.optString("state")
+        )
     }
 
     private fun reverseWithAndroidGeocoder(
@@ -123,7 +144,8 @@ object CityResolver {
                 connectTimeout = 12_000
                 readTimeout = 12_000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "SobhAlarm/1.3.0 (Android location feature)")
+                setRequestProperty("Accept-Language", "fa,en")
+                setRequestProperty("User-Agent", "SobhAlarm/1.4.0 Android application")
             }
             if (connection.responseCode !in 200..299) return null
             connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
