@@ -1,0 +1,8 @@
+City and province name data:
+Source: sajaddp/list-of-cities-in-Iran
+Repository: https://github.com/sajaddp/list-of-cities-in-Iran
+Dataset version: 3.1.2
+Official source year: 1404
+License: MIT
+Copyright belongs to the original dataset authors.
+This bundled copy is used for the manual province/city selector.
