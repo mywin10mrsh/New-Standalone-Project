@@ -69,7 +69,7 @@ class MainActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            background = IslamicDawnBackground(this)
+            background = IslamicDawnBackground(this@MainActivity)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
