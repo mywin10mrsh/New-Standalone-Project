@@ -12,6 +12,7 @@ object AppPrefs {
     private const val TRAVEL_MODE = "travel_mode"
     const val SOUND_URI = "sound_uri"
     private const val ALARMS_ENABLED = "alarms_enabled"
+    private const val TEST_ARMED = "test_armed"
 
     fun saveHomeLocation(context: Context, latitude: Double, longitude: Double) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
@@ -56,6 +57,16 @@ object AppPrefs {
     fun setAlarmsEnabled(context: Context, enabled: Boolean) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean(ALARMS_ENABLED, enabled)
+            .apply()
+    }
+
+    fun isTestArmed(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(TEST_ARMED, false)
+
+    fun setTestArmed(context: Context, armed: Boolean) {
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(TEST_ARMED, armed)
             .apply()
     }
 
