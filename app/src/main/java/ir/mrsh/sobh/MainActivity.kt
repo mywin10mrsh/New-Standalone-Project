@@ -113,6 +113,7 @@ class MainActivity : Activity() {
         val homeModeButton = makeButton("پایان سفر و بازگشت به موقعیت خانه") { returnToHome() }
         val soundButton = makeButton("انتخاب صدای آلارم از گوشی") { chooseAlarmSound() }
         val enableButton = makeButton("فعال‌سازی آلارم روزانه", primary = true) { activateAlarm() }
+        val disableButton = makeButton("غیرفعال‌سازی برنامه و لغو همه آلارم‌ها") { deactivateAlarm() }
         val testButton = makeButton("آزمایش آلارم؛ زنگ بعد از ۵ دقیقه", primary = true) {
             scheduleTestAlarm()
         }
@@ -146,6 +147,7 @@ class MainActivity : Activity() {
         root.addView(homeModeButton, buttonParams())
         root.addView(soundButton, buttonParams())
         root.addView(enableButton, buttonParams())
+        root.addView(disableButton, buttonParams())
         root.addView(testButton, buttonParams())
         root.addView(statusView, matchWidthWrap())
         root.addView(method, matchWidthWrap())
@@ -220,13 +222,20 @@ class MainActivity : Activity() {
             return
         }
 
+        AppPrefs.setAlarmsEnabled(this, true)
         val trigger = AlarmScheduler.scheduleNext(this, point.first, point.second)
         if (trigger == null) {
+            AppPrefs.setAlarmsEnabled(this, false)
             statusView.text = "زمان طلوع برای این موقعیت محاسبه نشد یا اجازه آلارم دقیق فعال نیست."
             return
         }
         statusView.text = "آلارم روزانه فعال شد. زمان بعدی: ${AlarmScheduler.formatTrigger(trigger)}"
         refreshTimes()
+    }
+
+    private fun deactivateAlarm() {
+        AlarmScheduler.cancelAll(this)
+        statusView.text = "برنامه غیرفعال شد؛ آلارم روزانه و آزمایشی لغو شدند."
     }
 
     private fun scheduleTestAlarm() {
@@ -394,6 +403,7 @@ class MainActivity : Activity() {
     }
 
     private fun rescheduleActiveAlarmIfPossible() {
+        if (!AppPrefs.areAlarmsEnabled(this)) return
         val manager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) return
         val point = AppPrefs.location(this) ?: return
