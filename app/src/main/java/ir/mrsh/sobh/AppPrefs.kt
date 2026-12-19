@@ -7,27 +7,81 @@ object AppPrefs {
 
     private const val HOME_LATITUDE = "home_latitude"
     private const val HOME_LONGITUDE = "home_longitude"
+    private const val HOME_CITY_NAME = "home_city_name"
+    private const val HOME_PROVINCE_NAME = "home_province_name"
     private const val TRAVEL_LATITUDE = "travel_latitude"
     private const val TRAVEL_LONGITUDE = "travel_longitude"
+    private const val TRAVEL_CITY_NAME = "travel_city_name"
+    private const val TRAVEL_PROVINCE_NAME = "travel_province_name"
     private const val TRAVEL_MODE = "travel_mode"
     const val SOUND_URI = "sound_uri"
     private const val ALARMS_ENABLED = "alarms_enabled"
     private const val TEST_ARMED = "test_armed"
 
-    fun saveHomeLocation(context: Context, latitude: Double, longitude: Double) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+    fun saveHomeLocation(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        cityName: String? = null,
+        provinceName: String? = null
+    ) {
+        val editor = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(HOME_LATITUDE, latitude.toString())
             .putString(HOME_LONGITUDE, longitude.toString())
             .putBoolean(TRAVEL_MODE, false)
-            .apply()
+        if (cityName.isNullOrBlank()) editor.remove(HOME_CITY_NAME)
+        else editor.putString(HOME_CITY_NAME, cityName)
+        if (provinceName.isNullOrBlank()) editor.remove(HOME_PROVINCE_NAME)
+        else editor.putString(HOME_PROVINCE_NAME, provinceName)
+        editor.apply()
     }
 
-    fun saveTravelLocation(context: Context, latitude: Double, longitude: Double) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+    fun saveTravelLocation(
+        context: Context,
+        latitude: Double,
+        longitude: Double,
+        cityName: String? = null,
+        provinceName: String? = null
+    ) {
+        val editor = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(TRAVEL_LATITUDE, latitude.toString())
             .putString(TRAVEL_LONGITUDE, longitude.toString())
             .putBoolean(TRAVEL_MODE, true)
-            .apply()
+        if (cityName.isNullOrBlank()) editor.remove(TRAVEL_CITY_NAME)
+        else editor.putString(TRAVEL_CITY_NAME, cityName)
+        if (provinceName.isNullOrBlank()) editor.remove(TRAVEL_PROVINCE_NAME)
+        else editor.putString(TRAVEL_PROVINCE_NAME, provinceName)
+        editor.apply()
+    }
+
+    fun homeCityName(context: Context): String? =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(HOME_CITY_NAME, null)
+
+    fun homeProvinceName(context: Context): String? =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(HOME_PROVINCE_NAME, null)
+
+    fun travelCityName(context: Context): String? =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(TRAVEL_CITY_NAME, null)
+
+    fun travelProvinceName(context: Context): String? =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(TRAVEL_PROVINCE_NAME, null)
+
+    fun setHomeCityName(context: Context, cityName: String?) {
+        val editor = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        if (cityName.isNullOrBlank()) editor.remove(HOME_CITY_NAME)
+        else editor.putString(HOME_CITY_NAME, cityName)
+        editor.apply()
+    }
+
+    fun setTravelCityName(context: Context, cityName: String?) {
+        val editor = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        if (cityName.isNullOrBlank()) editor.remove(TRAVEL_CITY_NAME)
+        else editor.putString(TRAVEL_CITY_NAME, cityName)
+        editor.apply()
     }
 
     fun homeLocation(context: Context): Pair<Double, Double>? {

@@ -17,10 +17,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
 import android.widget.Button
-import android.widget.EditText
+import android.widget.ArrayAdapter
+import android.widget.AdapterView
+import android.widget.Spinner
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -38,8 +39,7 @@ class MainActivity : Activity() {
     private lateinit var timeView: TextView
     private lateinit var upcomingTable: LinearLayout
     private lateinit var alarmStatusButton: Button
-    private val cityNameCache = mutableMapOf<String, String>()
-    private val cityLookupInProgress = mutableSetOf<String>()
+    private lateinit var locationModeButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private var pendingTravelMode = false
 
@@ -56,6 +56,7 @@ class MainActivity : Activity() {
         refreshSavedLocation()
         refreshTimes()
         updateAlarmStatusButton()
+        updateLocationModeButton()
     }
 
     override fun onResume() {
@@ -63,6 +64,7 @@ class MainActivity : Activity() {
         refreshSavedLocation()
         refreshTimes()
         updateAlarmStatusButton()
+        updateLocationModeButton()
     }
 
     private fun buildScreen() {
@@ -139,11 +141,11 @@ class MainActivity : Activity() {
         sunriseScheduleCard.addView(upcomingTable, matchWidthWrap())
 
         val homeGpsButton = makeButton("ثبت موقعیت خانه با GPS") { fetchLocation(saveAsTravel = false) }
-        val manualHomeButton = makeButton("ورود دستی مختصات خانه") { showManualHomeDialog() }
-        val travelButton = makeButton("شروع حالت سفر؛ دریافت موقعیت با GPS") {
-            fetchLocation(saveAsTravel = true)
+        val manualHomeButton = makeButton("انتخاب استان و شهر خانه") { showManualHomeDialog() }
+        locationModeButton = makeButton("حالت خانه", primary = true) {
+            if (AppPrefs.isTravelMode(this)) returnToHome()
+            else fetchLocation(saveAsTravel = true)
         }
-        val homeModeButton = makeButton("پایان سفر و بازگشت به موقعیت خانه") { returnToHome() }
         val soundButton = makeButton("انتخاب صدای آلارم از گوشی") { chooseAlarmSound() }
         alarmStatusButton = makeButton("وضعیت برنامه", primary = true) {
             if (AppPrefs.areAlarmsEnabled(this)) deactivateAlarm() else activateAlarm()
@@ -164,7 +166,8 @@ class MainActivity : Activity() {
             text = "روش محاسبه: مؤسسه ژئوفیزیک دانشگاه تهران\n" +
                 "طلوع با مرکز ظاهری خورشید در ارتفاع ۰٫۸۳۳۳- درجه؛ " +
                 "محاسبه روی خود گوشی و بدون نیاز به اینترنت انجام می‌شود.\n" +
-                "منطقه زمانی از تنظیمات تاریخ و ساعت گوشی گرفته می‌شود."
+                "منطقه زمانی از تنظیمات تاریخ و ساعت گوشی گرفته می‌شود.\n" +
+                "فهرست شهرها: تقسیمات کشوری ۱۴۰۴؛ مختصات شهر انتخابی با Open-Meteo و داده‌های GeoNames."
             textSize = 13f
             setTextColor(android.graphics.Color.rgb(106, 109, 111))
             gravity = Gravity.CENTER
@@ -181,8 +184,7 @@ class MainActivity : Activity() {
         ).apply { bottomMargin = dp(18) })
         root.addView(homeGpsButton, buttonParams())
         root.addView(manualHomeButton, buttonParams())
-        root.addView(travelButton, buttonParams())
-        root.addView(homeModeButton, buttonParams())
+        root.addView(locationModeButton, buttonParams())
         root.addView(soundButton, buttonParams())
         root.addView(alarmStatusButton, buttonParams())
         root.addView(testButton, buttonParams())
@@ -220,6 +222,22 @@ class MainActivity : Activity() {
         alarmStatusButton.background = rounded(
             if (enabled) android.graphics.Color.rgb(40, 145, 75)
             else android.graphics.Color.rgb(190, 55, 55),
+            dp(14).toFloat()
+        )
+    }
+
+    private fun updateLocationModeButton() {
+        if (!::locationModeButton.isInitialized) return
+        val travelling = AppPrefs.isTravelMode(this)
+        locationModeButton.text = if (travelling) {
+            "● حالت سفر فعال است  |  لمس برای بازگشت به خانه"
+        } else {
+            "● حالت خانه فعال است  |  لمس برای شروع سفر"
+        }
+        locationModeButton.setTextColor(android.graphics.Color.WHITE)
+        locationModeButton.background = rounded(
+            if (travelling) android.graphics.Color.rgb(226, 126, 35)
+            else android.graphics.Color.rgb(38, 105, 190),
             dp(14).toFloat()
         )
     }
@@ -402,14 +420,27 @@ class MainActivity : Activity() {
     }
 
     private fun saveLocation(location: Location, saveAsTravel: Boolean) {
+        val point = location.latitude to location.longitude
         if (saveAsTravel) {
-            AppPrefs.saveTravelLocation(this, location.latitude, location.longitude)
+            AppPrefs.saveTravelLocation(this, point.first, point.second)
         } else {
-            AppPrefs.saveHomeLocation(this, location.latitude, location.longitude)
+            AppPrefs.saveHomeLocation(this, point.first, point.second)
         }
         refreshSavedLocation()
         refreshTimes()
+        updateLocationModeButton()
         rescheduleActiveAlarmIfPossible()
+
+        CityResolver.lookupLiveLocation(this, point.first, point.second) { cityName ->
+            if (!cityName.isNullOrBlank()) {
+                if (saveAsTravel) AppPrefs.setTravelCityName(this, cityName)
+                else AppPrefs.setHomeCityName(this, cityName)
+                refreshSavedLocation()
+            } else {
+                statusView.text = "موقعیت ذخیره شد؛ نام شهر از سرویس مکان‌یابی دریافت نشد."
+            }
+        }
+
         statusView.text = if (saveAsTravel) {
             "حالت سفر فعال شد و موقعیت فعلی برای محاسبه طلوع ذخیره شد."
         } else {
@@ -418,48 +449,116 @@ class MainActivity : Activity() {
     }
 
     private fun showManualHomeDialog() {
-        val saved = AppPrefs.homeLocation(this)
+        val provinces = try {
+            IranCityDirectory.provinces(this)
+        } catch (_: Exception) {
+            statusView.text = "فهرست استان‌ها و شهرها بارگذاری نشد."
+            return
+        }
+        if (provinces.isEmpty()) {
+            statusView.text = "فهرست شهرها خالی است."
+            return
+        }
+
         val fields = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(10), dp(22), 0)
+            setPadding(dp(20), dp(12), dp(20), 0)
         }
-        val latitude = EditText(this).apply {
-            hint = "عرض جغرافیایی (مثلاً 35.6892)"
-            inputType = InputType.TYPE_CLASS_NUMBER or
-                InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-            saved?.let { setText(it.first.toString()) }
+        val provinceLabel = TextView(this).apply {
+            text = "استان"
+            textSize = 14f
+            setTextColor(android.graphics.Color.rgb(50, 60, 70))
+            setPadding(0, dp(4), 0, dp(6))
         }
-        val longitude = EditText(this).apply {
-            hint = "طول جغرافیایی (مثلاً 51.3890)"
-            inputType = InputType.TYPE_CLASS_NUMBER or
-                InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-            saved?.let { setText(it.second.toString()) }
+        val provinceSpinner = Spinner(this)
+        val cityLabel = TextView(this).apply {
+            text = "شهر"
+            textSize = 14f
+            setTextColor(android.graphics.Color.rgb(50, 60, 70))
+            setPadding(0, dp(14), 0, dp(6))
         }
-        fields.addView(latitude, matchWidthWrap())
-        fields.addView(longitude, matchWidthWrap())
+        val citySpinner = Spinner(this)
+        val provinceAdapter = ArrayAdapter(
+            this, android.R.layout.simple_spinner_item, provinces.map { it.name }
+        ).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        provinceSpinner.adapter = provinceAdapter
+
+        fun fillCities(provinceIndex: Int, preferredCity: String? = null) {
+            val province = provinces.getOrNull(provinceIndex) ?: return
+            val names = IranCityDirectory.cities(this, province.id)
+            val cityAdapter = ArrayAdapter(
+                this, android.R.layout.simple_spinner_item, names
+            ).apply {
+                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            }
+            citySpinner.adapter = cityAdapter
+            val preferredIndex = names.indexOf(preferredCity)
+            if (preferredIndex >= 0) citySpinner.setSelection(preferredIndex)
+        }
+
+        provinceSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long
+            ) {
+                fillCities(position)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        fields.addView(provinceLabel, matchWidthWrap())
+        fields.addView(provinceSpinner, matchWidthWrap())
+        fields.addView(cityLabel, matchWidthWrap())
+        fields.addView(citySpinner, matchWidthWrap())
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("ثبت دستی موقعیت خانه")
-            .setMessage("مختصات را به صورت درجه اعشاری وارد کن. مثال: تهران 35.6892 و 51.3890")
+            .setTitle("انتخاب استان و شهر خانه")
+            .setMessage("استان و شهر را انتخاب کن؛ مختصات جغرافیایی به‌صورت خودکار پیدا می‌شود.")
             .setView(fields)
             .setNegativeButton("انصراف", null)
-            .setPositiveButton("ذخیره موقعیت خانه", null)
+            .setPositiveButton("ثبت شهر خانه", null)
             .create()
 
         dialog.setOnShowListener {
+            val savedProvince = AppPrefs.homeProvinceName(this)
+            val initialProvince = provinces.indexOfFirst { it.name == savedProvince }
+            if (initialProvince >= 0) {
+                provinceSpinner.setSelection(initialProvince)
+                fillCities(initialProvince, AppPrefs.homeCityName(this))
+            } else {
+                fillCities(0)
+            }
+
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val lat = latitude.text.toString().trim().replace(',', '.').toDoubleOrNull()
-                val lon = longitude.text.toString().trim().replace(',', '.').toDoubleOrNull()
-                if (lat == null || lon == null || lat !in -90.0..90.0 || lon !in -180.0..180.0) {
-                    statusView.text = "مختصات معتبر نیست؛ عرض از ۹۰± و طول از ۱۸۰± بیشتر نباشد."
+                val province = provinces.getOrNull(provinceSpinner.selectedItemPosition)
+                val city = citySpinner.selectedItem as? String
+                if (province == null || city.isNullOrBlank()) {
+                    statusView.text = "استان و شهر را انتخاب کن."
                     return@setOnClickListener
                 }
-                AppPrefs.saveHomeLocation(this, lat, lon)
-                refreshSavedLocation()
-                refreshTimes()
-                rescheduleActiveAlarmIfPossible()
-                statusView.text = "موقعیت دستی خانه ذخیره شد."
-                dialog.dismiss()
+
+                val confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                confirmButton.isEnabled = false
+                statusView.text = "در حال پیدا کردن مختصات $city، ${province.name}…"
+
+                CityResolver.findCityCoordinates(city, province.name) { result ->
+                    if (isFinishing) return@findCityCoordinates
+                    if (result == null) {
+                        statusView.text = "مختصات این شهر پیدا نشد؛ اتصال اینترنت را بررسی کن یا از GPS استفاده کن."
+                        confirmButton.isEnabled = true
+                    } else {
+                        AppPrefs.saveHomeLocation(
+                            this, result.latitude, result.longitude, city, province.name
+                        )
+                        refreshSavedLocation()
+                        refreshTimes()
+                        updateLocationModeButton()
+                        rescheduleActiveAlarmIfPossible()
+                        statusView.text = "موقعیت خانه روی $city، استان ${province.name} تنظیم شد."
+                        dialog.dismiss()
+                    }
+                }
             }
         }
         dialog.show()
@@ -473,6 +572,7 @@ class MainActivity : Activity() {
         AppPrefs.useHomeLocation(this)
         refreshSavedLocation()
         refreshTimes()
+        updateLocationModeButton()
         rescheduleActiveAlarmIfPossible()
         statusView.text = "حالت سفر خاموش شد؛ از این به بعد موقعیت خانه مبنای محاسبه است."
     }
@@ -488,35 +588,26 @@ class MainActivity : Activity() {
     private fun refreshSavedLocation() {
         val home = AppPrefs.homeLocation(this)
         val active = AppPrefs.location(this)
-        val mode = if (AppPrefs.isTravelMode(this)) "سفر" else "خانه"
+        val travelling = AppPrefs.isTravelMode(this)
+        val mode = if (travelling) "سفر" else "خانه"
         val homeText = home?.let { "${formatCoordinate(it.first)}، ${formatCoordinate(it.second)}" }
             ?: "ثبت نشده"
         val activeText = active?.let { "${formatCoordinate(it.first)}، ${formatCoordinate(it.second)}" }
             ?: "ثبت نشده"
-        locationView.text =
-            "شهر خانه: ${cityName(home)}\nموقعیت خانه: $homeText\n\n" +
-            "شهر محل حضور ($mode): ${cityName(active)}\nمبنای محاسبه: $activeText"
-        resolveCityName(home)
-        if (active != home) resolveCityName(active)
-    }
-
-    private fun cityKey(point: Pair<Double, Double>): String =
-        String.format(Locale.US, "%.5f,%.5f", point.first, point.second)
-
-    private fun cityName(point: Pair<Double, Double>?): String {
-        if (point == null) return "ثبت نشده"
-        return cityNameCache[cityKey(point)] ?: "در حال تشخیص شهر…"
-    }
-
-    private fun resolveCityName(point: Pair<Double, Double>?) {
-        if (point == null) return
-        val key = cityKey(point)
-        if (cityNameCache.containsKey(key) || !cityLookupInProgress.add(key)) return
-        CityResolver.lookup(this, point.first, point.second) { name ->
-            cityLookupInProgress.remove(key)
-            cityNameCache[key] = name ?: "نام شهر شناسایی نشد"
-            if (!isFinishing) refreshSavedLocation()
+        val homeCity = AppPrefs.homeCityName(this) ?: "از GPS تشخیص داده نشده"
+        val activeCity = if (travelling) {
+            AppPrefs.travelCityName(this) ?: "در حال تشخیص شهر…"
+        } else {
+            AppPrefs.homeCityName(this) ?: "از GPS تشخیص داده نشده"
         }
+        val activeProvince = if (travelling) AppPrefs.travelProvinceName(this)
+            else AppPrefs.homeProvinceName(this)
+        val activeCityLabel = if (activeProvince.isNullOrBlank()) activeCity
+            else "$activeCity، $activeProvince"
+
+        locationView.text =
+            "شهر خانه: $homeCity\nموقعیت خانه: $homeText\n\n" +
+            "شهر محل حضور ($mode): $activeCityLabel\nمبنای محاسبه: $activeText"
     }
 
     private fun formatCoordinate(value: Double): String =
