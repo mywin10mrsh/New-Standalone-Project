@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlarmManager
 import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
@@ -41,6 +43,8 @@ class MainActivity : Activity() {
     private lateinit var alarmStatusButton: Button
     private lateinit var locationModeButton: Button
     private lateinit var fullScreenPermissionButton: Button
+    private lateinit var autoStartSettingsButton: Button
+    private lateinit var batterySettingsButton: Button
     private lateinit var lockScreenSettingsButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val cityLookupsStarted = mutableSetOf<String>()
@@ -157,6 +161,12 @@ class MainActivity : Activity() {
         fullScreenPermissionButton = makeButton("اجازه نمایش تمام‌صفحه آلارم") {
             openFullScreenPermissionSettings()
         }
+        autoStartSettingsButton = makeButton("اجازه آغاز خودکار در پس‌زمینه") {
+            openAutoStartSettings()
+        }
+        batterySettingsButton = makeButton("حذف محدودیت باتری برای آلارم") {
+            openBatteryOptimizationSettings()
+        }
         lockScreenSettingsButton = makeButton("تنظیمات صفحه‌قفل گوشی") {
             openLockScreenSettings()
         }
@@ -196,6 +206,8 @@ class MainActivity : Activity() {
         root.addView(soundButton, buttonParams())
         root.addView(alarmStatusButton, buttonParams())
         root.addView(fullScreenPermissionButton, buttonParams())
+        root.addView(autoStartSettingsButton, buttonParams())
+        root.addView(batterySettingsButton, buttonParams())
         root.addView(lockScreenSettingsButton, buttonParams())
         root.addView(testButton, buttonParams())
         root.addView(statusView, matchWidthWrap())
@@ -297,6 +309,76 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 statusView.text = "از تنظیمات گوشی وارد دسترسی‌های ویژهٔ برنامه‌ها و سپس اعلان‌های تمام‌صفحهٔ سپیده‌دم شو."
             }
+        }
+    }
+
+    private fun openAutoStartSettings() {
+        statusView.text =
+            "در صفحهٔ آغاز خودکار، اجازهٔ سپیده‌دم را روشن کن. این گزینه برای شروع برنامه پس از روشن‌شدن گوشی است."
+
+        // HyperOS/MIUI keeps Background autostart in Xiaomi Security Center.
+        val settingsTargets = listOf(
+            Intent().setComponent(
+                ComponentName(
+                    "com.miui.securitycenter",
+                    "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                )
+            ),
+            Intent("miui.intent.action.OP_AUTO_START")
+                .setPackage("com.miui.securitycenter")
+        )
+
+        for (target in settingsTargets) {
+            try {
+                startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) {
+                // Try the next known Xiaomi route.
+            }
+        }
+
+        // On non-Xiaomi builds or newer HyperOS variants, open this app's details.
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+            statusView.text =
+                "مسیر خودکار باز نشد. در اطلاعات برنامه، بخش «آغاز خودکار در پس‌زمینه» را باز و سپیده‌دم را روشن کن."
+        } catch (_: Exception) {
+            statusView.text =
+                "تنظیمات > برنامه‌ها > آغاز خودکار در پس‌زمینه؛ سپیده‌دم را روشن کن."
+        }
+    }
+
+    private fun openBatteryOptimizationSettings() {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !powerManager.isIgnoringBatteryOptimizations(packageName)
+        ) {
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(Uri.parse("package:$packageName"))
+                )
+                statusView.text =
+                    "درخواست حذف بهینه‌سازی باتری باز شد. اجازه را تأیید کن؛ سپس در تنظیمات برنامهٔ شیائومی، Battery saver را روی «No restrictions / بدون محدودیت» بگذار."
+                return
+            } catch (_: Exception) {
+                // Continue to the app details page.
+            }
+        }
+
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.parse("package:$packageName"))
+            )
+            statusView.text =
+                "در اطلاعات سپیده‌دم، Battery saver را روی «No restrictions / بدون محدودیت» بگذار. سپس در صفحهٔ برنامه‌های اخیر، کارت سپیده‌دم را قفل کن."
+        } catch (_: Exception) {
+            statusView.text =
+                "از تنظیمات گوشی > برنامه‌ها > سپیده‌دم، Battery saver را روی «بدون محدودیت» بگذار و برنامه را در صفحهٔ اخیر قفل کن."
         }
     }
 

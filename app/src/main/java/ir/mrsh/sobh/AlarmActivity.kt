@@ -123,6 +123,16 @@ class AlarmActivity : android.app.Activity() {
     }
 
     private fun startAlarmAudioSafely() {
+        // The BroadcastReceiver normally starts the foreground audio service before
+        // any screen is launched. If that path is blocked, play locally as a fallback.
+        if (AlarmSoundService.start(this)) {
+            stopAlarmAudio()
+            return
+        }
+        playAlarmAudioLocally()
+    }
+
+    private fun playAlarmAudioLocally() {
         stopAlarmAudio()
         val preferences = getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE)
         val savedUri = preferences.getString(AppPrefs.SOUND_URI, null)
@@ -162,7 +172,9 @@ class AlarmActivity : android.app.Activity() {
 
     private fun dismissAlarm() {
         stopAlarmAudio()
+        AlarmSoundService.stop(this)
         NotificationManagerCompat.from(this).cancel(AlarmReceiver.NOTIFICATION_ID)
+        NotificationManagerCompat.from(this).cancel(AlarmSoundService.SERVICE_NOTIFICATION_ID)
         finishAndRemoveTask()
     }
 

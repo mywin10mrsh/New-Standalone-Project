@@ -42,9 +42,15 @@ class AlarmSoundService : Service() {
             return START_NOT_STICKY
         }
 
-        startForeground(SERVICE_NOTIFICATION_ID, buildForegroundNotification())
-        acquireWakeLock()
-        if (ringtone == null) startAlarmOutput()
+        try {
+            startForeground(SERVICE_NOTIFICATION_ID, buildForegroundNotification())
+            acquireWakeLock()
+            if (ringtone == null) startAlarmOutput()
+        } catch (_: Exception) {
+            stopAlarmOutput()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -166,12 +172,17 @@ class AlarmSoundService : Service() {
         const val SERVICE_CHANNEL_ID = "sunrise_alarm_service_silent"
         const val SERVICE_NOTIFICATION_ID = 4203
 
-        fun start(context: Context) {
-            val intent = Intent(context, AlarmSoundService::class.java).setAction(ACTION_START)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+        fun start(context: Context): Boolean {
+            return try {
+                val intent = Intent(context, AlarmSoundService::class.java).setAction(ACTION_START)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (_: Exception) {
+                false
             }
         }
 
