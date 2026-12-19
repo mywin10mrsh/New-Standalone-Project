@@ -1,0 +1,80 @@
+package ir.mrsh.sobh
+
+import android.app.BroadcastReceiver
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.BroadcastReceiver as SystemBroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+
+class AlarmReceiver : SystemBroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != AlarmScheduler.ACTION_ALARM) return
+
+        ensureChannel(context)
+
+        // Prepare tomorrow's alarm immediately, so dismissing this one cannot affect recurrence.
+        AppPrefs.location(context)?.let { (latitude, longitude) ->
+            AlarmScheduler.scheduleNext(context, latitude, longitude)
+        }
+
+        val alarmScreen = Intent(context, AlarmActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val fullScreenPendingIntent = android.app.PendingIntent.getActivity(
+            context,
+            4201,
+            alarmScreen,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("زمان بیداری")
+            .setContentText("برای شروع روز آماده شو.")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setSilent(true)
+            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .build()
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // The app asks for notification permission before it lets the user enable the alarm.
+        }
+    }
+
+    companion object {
+        const val CHANNEL_ID = "sunrise_wakeup"
+        const val NOTIFICATION_ID = 4202
+
+        fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                    as NotificationManager
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    "آلارم بیداری قبل از طلوع",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "نمایش صفحه تمام‌صفحه برای آلارم روزانه"
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                    setSound(null, null)
+                    enableVibration(true)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+}
