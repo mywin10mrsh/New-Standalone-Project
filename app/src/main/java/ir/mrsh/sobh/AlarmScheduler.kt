@@ -64,6 +64,7 @@ object AlarmScheduler {
         ) return null
 
         val trigger = System.currentTimeMillis() + 5 * 60 * 1000L
+        AppPrefs.setTestArmed(context, true)
         val alarmPendingIntent = PendingIntent.getBroadcast(
             context,
             TEST_REQUEST_CODE,
@@ -81,6 +82,31 @@ object AlarmScheduler {
             alarmPendingIntent
         )
         return trigger
+    }
+
+
+    fun cancelAll(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val dailyIntent = PendingIntent.getBroadcast(
+            context,
+            ALARM_REQUEST_CODE,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_ALARM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val testIntent = PendingIntent.getBroadcast(
+            context,
+            TEST_REQUEST_CODE,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEST),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        alarmManager.cancel(dailyIntent)
+        alarmManager.cancel(testIntent)
+        dailyIntent.cancel()
+        testIntent.cancel()
+        AppPrefs.setAlarmsEnabled(context, false)
+        AppPrefs.setTestArmed(context, false)
+        androidx.core.app.NotificationManagerCompat.from(context)
+            .cancel(AlarmReceiver.NOTIFICATION_ID)
     }
 
     fun formatTrigger(epochMillis: Long): String {
