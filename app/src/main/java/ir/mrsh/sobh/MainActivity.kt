@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var locationView: TextView
     private lateinit var timeView: TextView
+    private lateinit var upcomingTable: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
     private var pendingTravelMode = false
 
@@ -105,6 +106,33 @@ class MainActivity : Activity() {
         infoCard.addView(timeView, matchWidthWrap())
         infoCard.addView(locationView, matchWidthWrap())
 
+        val sunriseScheduleCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(14))
+            background = rounded(android.graphics.Color.WHITE, dp(18).toFloat())
+        }
+        val scheduleTitle = TextView(this).apply {
+            text = "طلوع آفتاب ۱۴ روز آینده"
+            textSize = 18f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(android.graphics.Color.rgb(37, 56, 76))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(5))
+        }
+        val scheduleSubtitle = TextView(this).apply {
+            text = "بر اساس موقعیت فعال و روش مؤسسه ژئوفیزیک دانشگاه تهران"
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(106, 109, 111))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        }
+        upcomingTable = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        sunriseScheduleCard.addView(scheduleTitle, matchWidthWrap())
+        sunriseScheduleCard.addView(scheduleSubtitle, matchWidthWrap())
+        sunriseScheduleCard.addView(upcomingTable, matchWidthWrap())
+
         val homeGpsButton = makeButton("ثبت موقعیت خانه با GPS") { fetchLocation(saveAsTravel = false) }
         val manualHomeButton = makeButton("ورود دستی مختصات خانه") { showManualHomeDialog() }
         val travelButton = makeButton("شروع حالت سفر؛ دریافت موقعیت با GPS") {
@@ -139,6 +167,9 @@ class MainActivity : Activity() {
         root.addView(heading, matchWidthWrap())
         root.addView(subtitle, matchWidthWrap())
         root.addView(infoCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) })
+        root.addView(sunriseScheduleCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(18) })
         root.addView(homeGpsButton, buttonParams())
@@ -429,6 +460,7 @@ class MainActivity : Activity() {
         val point = AppPrefs.location(this)
         if (point == null) {
             timeView.text = "ابتدا موقعیت خانه را با GPS یا ورود دستی ثبت کن."
+            renderUpcomingSunrises(null)
             return
         }
         val zone = ZoneId.systemDefault()
@@ -439,6 +471,7 @@ class MainActivity : Activity() {
         var trigger = sunrise?.minusMinutes(30)
         if (trigger == null) {
             timeView.text = "طلوع در این موقعیت با این تاریخ محاسبه‌پذیر نیست."
+            renderUpcomingSunrises(point)
             return
         }
         if (!trigger.toInstant().isAfter(now)) {
@@ -448,6 +481,7 @@ class MainActivity : Activity() {
         }
         if (sunrise == null || trigger == null) {
             timeView.text = "زمان طلوع برای روز بعد قابل محاسبه نیست."
+            renderUpcomingSunrises(point)
             return
         }
         val format = DateTimeFormatter.ofPattern("HH:mm")
