@@ -7,6 +7,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -29,28 +32,19 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
 
-        // Keep playback in a foreground service so the alarm continues even if the UI
-        // cannot be launched as a full-screen activity by the operating system.
-        try {
-            AlarmSoundService.start(context)
-        } catch (_: Exception) {
-            // The audible notification channel below is the fallback.
-        }
-
-        // A fresh task prevents Android from reusing a stale screen beneath the keyguard.
+        // Match the proven prayer-reminder flow: the full-screen Activity owns the
+        // visible alarm and starts audio once it is foreground. Do not start a
+        // mediaPlayback foreground service from this background receiver.
         val alarmScreen = Intent(context, AlarmActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TASK or
-                Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
 
         val pendingIntentFlags = PendingIntent.FLAG_UPDATE_CURRENT or
             PendingIntent.FLAG_IMMUTABLE
 
-        // Android 15+ target-SDK apps must explicitly delegate background-activity
-        // launch privileges when creating a PendingIntent for a system-triggered alarm.
-        // Without this opt-in, Android can block the full-screen Activity launch.
-        val fullScreenPendingIntent = if (Build.VERSION.SDK_INT >= 35) {
+        // Android 15+ requires the PendingIntent creator to explicitly delegate
+        // background-activity launch privileges for this user-requested alarm flow.
+        val fullScreenPendingIntent = if (Build.VERSION.SDK_INT >= 34) {
             val options = ActivityOptions.makeBasic().apply {
                 pendingIntentCreatorBackgroundActivityStartMode =
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
@@ -80,7 +74,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setSilent(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .build()
@@ -88,29 +82,45 @@ class AlarmReceiver : BroadcastReceiver() {
         try {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
         } catch (_: SecurityException) {
-            // The app checks notification access before enabling its alarms.
+            // Notification permission is checked before alarms are enabled.
         }
     }
 
     companion object {
-        // Use a fresh silent channel so an old user-modified channel cannot keep
-        // the alert below HIGH importance. The ringtone remains in AlarmSoundService.
-        const val CHANNEL_ID = "sunrise_wakeup_single_sound_v4"
+        // A fresh HIGH-importance channel avoids stale user-modified channel settings.
+        // Its fallback tone uses the same ringtone selected inside the app.
+        const val CHANNEL_ID = "sunrise_wakeup_alarm_v5"
         const val NOTIFICATION_ID = 4202
+
+        private fun selectedAlarmUri(context: Context): Uri? {
+            val saved = context.getSharedPreferences(AppPrefs.FILE, Context.MODE_PRIVATE)
+                .getString(AppPrefs.SOUND_URI, null)
+            return saved?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                     as NotificationManager
+                if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+
+                val alarmAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "اعلان بی‌صدای آلارم سپیده‌دم",
+                    "آلارم سپیده‌دم",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "صدای آلارم فقط از صدای انتخاب‌شده داخل برنامه پخش می‌شود."
+                    description = "آلارم بیدارباش با نمایش تمام‌صفحه"
                     lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
-                    setSound(null, null)
-                    enableVibration(false)
+                    setSound(selectedAlarmUri(context), alarmAttributes)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 500, 250, 500, 500)
                 }
                 manager.createNotificationChannel(channel)
             }

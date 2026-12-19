@@ -112,6 +112,8 @@ class AlarmActivity : android.app.Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         applyAlarmWindowFlags()
+        // Restart/confirm the looping alarm audio when an existing alarm task is reused.
+        AlarmSoundService.start(this)
     }
 
     private fun dismissAlarm() {
