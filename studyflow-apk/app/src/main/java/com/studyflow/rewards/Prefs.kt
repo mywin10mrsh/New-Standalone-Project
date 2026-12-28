@@ -32,6 +32,8 @@ object Prefs {
                 .putString("reward_day", today)
                 .putLong("remaining_ms", 0L)
                 .putLong("last_tick", 0L)
+                // Wallet funds are day-bound too: unused balance expires at midnight.
+                .putInt(KEY_WALLET_MINUTES, 0)
                 .apply()
         }
     }
@@ -51,8 +53,10 @@ object Prefs {
         setRemaining(context, remaining(context) + minutes.coerceIn(1, 120) * 60_000L)
     }
 
-    fun walletBalanceMinutes(context: Context): Int =
-        p(context).getInt(KEY_WALLET_MINUTES, 0).coerceAtLeast(0)
+    fun walletBalanceMinutes(context: Context): Int {
+        ensureDay(context)
+        return p(context).getInt(KEY_WALLET_MINUTES, 0).coerceAtLeast(0)
+    }
 
     fun bridgeToken(context: Context): String = synchronized(walletLock) {
         val prefs = p(context)
@@ -66,6 +70,15 @@ object Prefs {
 
     fun depositReward(context: Context, eventId: String, date: String, part: Int, minutes: Int): JSONObject =
         synchronized(walletLock) {
+            ensureDay(context)
+            val today = java.time.LocalDate.now().toString()
+            if (date != today) {
+                return@synchronized JSONObject()
+                    .put("ok", false)
+                    .put("expired", true)
+                    .put("walletMinutes", walletBalanceMinutes(context))
+                    .put("creditedMinutes", 0)
+            }
             val prefs = p(context)
             val events = runCatching { JSONObject(prefs.getString(KEY_WALLET_EVENTS, "{}") ?: "{}") }
                 .getOrElse { JSONObject() }
@@ -106,6 +119,7 @@ object Prefs {
         }
 
     fun walletHistory(context: Context): List<JSONObject> {
+        ensureDay(context)
         val raw = p(context).getString(KEY_WALLET_HISTORY, "[]") ?: "[]"
         val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
         return (array.length() - 1 downTo 0).mapNotNull { index ->
