@@ -25,6 +25,9 @@ import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.Inet4Address
+import java.net.SocketTimeoutException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -144,36 +147,96 @@ class MainActivity : AppCompatActivity() {
         status.text = "در حال جست‌وجوی لپ‌تاپ در شبکهٔ محلی…"
         Thread {
             var found: String? = null
+            var diagnostic = "پاسخی از لپ‌تاپ دریافت نشد."
             try {
                 DatagramSocket().use { socket ->
                     socket.broadcast = true
-                    socket.soTimeout = 4500
+                    socket.soTimeout = 650
+
+                    // Send to the global broadcast and every interface's directed broadcast.
+                    // This is more reliable on phone hotspots where 255.255.255.255 may be filtered.
+                    val destinations = linkedMapOf<String, InetAddress>()
+                    val global = InetAddress.getByName("255.255.255.255")
+                    destinations[global.hostAddress ?: "global"] = global
+                    try {
+                        val interfaces = NetworkInterface.getNetworkInterfaces()
+                        while (interfaces.hasMoreElements()) {
+                            val network = interfaces.nextElement()
+                            if (!network.isUp || network.isLoopback) continue
+                            for (address in network.interfaceAddresses) {
+                                if (address.address is Inet4Address) {
+                                    val broadcast = address.broadcast
+                                    if (broadcast != null) destinations[broadcast.hostAddress ?: broadcast.toString()] = broadcast
+                                }
+                            }
+                        }
+                    } catch (_: Exception) { }
+
                     val message = "STUDYFLOW_DISCOVER_V1".toByteArray(Charsets.UTF_8)
-                    val packet = DatagramPacket(message, message.size, InetAddress.getByName("255.255.255.255"), 37021)
-                    socket.send(packet)
+                    repeat(3) {
+                        for (target in destinations.values) {
+                            try {
+                                socket.send(DatagramPacket(message, message.size, target, 37021))
+                            } catch (_: Exception) { }
+                        }
+                        Thread.sleep(220)
+                    }
+
+                    val deadline = System.currentTimeMillis() + 6500L
                     val buffer = ByteArray(1024)
-                    val response = DatagramPacket(buffer, buffer.size)
-                    socket.receive(response)
-                    val text = String(response.data, 0, response.length, Charsets.UTF_8).trim()
-                    val prefix = "STUDYFLOW_SERVER_V1|"
-                    if (text.startsWith(prefix)) {
-                        val candidate = text.removePrefix(prefix)
-                        val uri = Uri.parse(candidate)
-                        if (uri.scheme == "http" && !uri.host.isNullOrBlank() && uri.port > 0) found = candidate.trimEnd('/')
+                    while (found == null && System.currentTimeMillis() < deadline) {
+                        val response = DatagramPacket(buffer, buffer.size)
+                        try {
+                            socket.receive(response)
+                            val text = String(response.data, 0, response.length, Charsets.UTF_8).trim()
+                            val prefix = "STUDYFLOW_SERVER_V1|"
+                            if (!text.startsWith(prefix)) continue
+                            val candidate = text.removePrefix(prefix).trimEnd('/')
+                            val uri = Uri.parse(candidate)
+                            if (uri.scheme == "http" && !uri.host.isNullOrBlank() && uri.port > 0 && verifyStudyFlowServer(candidate)) {
+                                found = candidate
+                                diagnostic = "سرور لپ‌تاپ پاسخ داد."
+                            }
+                        } catch (_: SocketTimeoutException) {
+                            // Keep listening until the discovery window expires.
+                        }
+                    }
+                    if (found == null) {
+                        diagnostic = "پیام شناسایی ارسال شد اما پاسخی نرسید. سرور لپ‌تاپ و مجوز فایروال ویندوز (UDP 37021 و TCP 8765) را بررسی کن."
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (e: Exception) {
+                diagnostic = e.message ?: "امکان جست‌وجوی شبکه وجود نداشت."
+            }
             runOnUiThread {
                 discoveredBaseUrl = found
                 if (found != null) {
                     status.text = "لپ‌تاپ پیدا شد: ${Uri.parse(found).host}\nحالا QR جایزه را اسکن کن."
                     toast("لپ‌تاپ پیدا شد.")
                 } else {
-                    status.text = "لپ‌تاپ پیدا نشد. مطمئن شو هر دو دستگاه به یک هات‌اسپات وصل‌اند و برنامهٔ لپ‌تاپ باز است."
+                    status.text = "لپ‌تاپ پیدا نشد. $diagnostic"
                     toast("پیدا کردن لپ‌تاپ ناموفق بود.")
                 }
             }
         }.start()
+    }
+
+    private fun verifyStudyFlowServer(baseUrl: String): Boolean {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL("$baseUrl/api/health").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 1400
+                readTimeout = 1400
+                requestMethod = "GET"
+                useCaches = false
+            }
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            JSONObject(body).optBoolean("ok")
+        } catch (_: Exception) {
+            false
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     @Suppress("DEPRECATION")
