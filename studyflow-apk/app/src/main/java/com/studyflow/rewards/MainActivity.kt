@@ -6,8 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import java.util.Calendar
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -30,6 +33,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private var showingSettings = false
+    private val midnightHandler = Handler(Looper.getMainLooper())
+    private val midnightRunnable = Runnable {
+        Prefs.walletBalanceMinutes(this)
+        refreshStatus()
+        scheduleMidnightRefresh()
+    }
     private val rewardScanner = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
         if (contents != null) processRewardQr(contents)
@@ -44,9 +53,26 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::status.isInitialized) {
-            refreshStatus()
+        if (::status.isInitialized) refreshStatus()
+        scheduleMidnightRefresh()
+    }
+
+    override fun onPause() {
+        midnightHandler.removeCallbacks(midnightRunnable)
+        super.onPause()
+    }
+
+    private fun scheduleMidnightRefresh() {
+        midnightHandler.removeCallbacks(midnightRunnable)
+        val now = Calendar.getInstance()
+        val midnight = (now.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
         }
+        midnightHandler.postDelayed(midnightRunnable, (midnight.timeInMillis - now.timeInMillis).coerceAtLeast(1000L))
     }
 
     @Deprecated("Deprecated in Android API")
