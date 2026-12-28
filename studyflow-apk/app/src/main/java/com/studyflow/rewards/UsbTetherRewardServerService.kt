@@ -130,8 +130,12 @@ class UsbTetherRewardServerService : Service() {
         }
         val result = Prefs.depositReward(this, eventId, date, part, minutes)
         val wallet = result.optInt("walletMinutes", 0)
-        if (!result.optBoolean("duplicate")) {
-            updateNotification("جایزهٔ پارت " + part + " ذخیره شد؛ کیف پول: " + wallet + " دقیقه")
+        if (result.optBoolean("ok")) {
+            if (!result.optBoolean("duplicate")) {
+                updateNotification("جایزهٔ پارت " + part + " ذخیره شد؛ کیف پول: " + wallet + " دقیقه")
+            }
+        } else if (result.optBoolean("expired")) {
+            updateNotification("جایزهٔ روز قبل منقضی شد و به کیف پول امروز اضافه نشد.")
         }
         respond(client, 200, result.put("part", part).put("date", date))
     }
