@@ -90,7 +90,7 @@ class MainActivity : AppCompatActivity() {
         addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی مدیریت می‌شوند.") {
             startActivity(Intent(this, AppPickerActivity::class.java))
         }
-        addButton("پیدا کردن خودکار لپ‌تاپ", "بدون وارد کردن IP؛ لپ‌تاپ باید برنامهٔ Study Flow را اجرا کرده و به همین هات‌اسپات وصل باشد.") {
+        addButton("اتصال کابلی به لپ‌تاپ", "گوشی را با کابل USB وصل کن؛ USB debugging را تأیید کن و Start_StudyFlow.bat روی لپ‌تاپ باز باشد.") {
             discoverLaptop()
         }
         addButton("دادن مجوز دسترسی به برنامه‌های در حال اجرا", "برای تشخیص اینکه کدام برنامه در پیش‌زمینه است.") {
@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
         addButton("دادن مجوز نمایش روی برنامه‌ها", "برای نمایش صفحهٔ قفل روی برنامه‌های انتخابی پس از پایان جایزه.") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-        addButton("اسکن QR جایزه", "بعد از پیدا شدن لپ‌تاپ، کد QR جایزه را اسکن کن.") { requestCameraAndScan() }
+        addButton("اسکن QR جایزه", "بعد از برقرار شدن اتصال کابلی، کد QR جایزه را اسکن کن.") { requestCameraAndScan() }
         addButton("فعال‌کردن پایش", "پایش فقط روی برنامه‌هایی اعمال می‌شود که خودت انتخاب کرده‌ای.") { startMonitoring() }
         addButton("توقف پایش", "پایش برنامه‌ها را متوقف می‌کند.", primary = false) { stopMonitoring() }
         val warning = TextView(this).apply {
@@ -148,87 +148,19 @@ class MainActivity : AppCompatActivity() {
 
     private fun discoverLaptop() {
         discoveredBaseUrl = null
-        status.text = "در حال جست‌وجوی لپ‌تاپ در شبکهٔ محلی…"
+        status.text = "در حال بررسی اتصال کابلی USB…"
         Thread {
-            var found: String? = null
-            var diagnostic = "پاسخی از لپ‌تاپ دریافت نشد."
-            try {
-                DatagramSocket().use { socket ->
-                    socket.broadcast = true
-                    socket.soTimeout = 650
-
-                    // Send to the global broadcast and every interface's directed broadcast.
-                    // This is more reliable on phone hotspots where 255.255.255.255 may be filtered.
-                    val destinations = linkedMapOf<String, InetAddress>()
-                    val global = InetAddress.getByName("255.255.255.255")
-                    destinations[global.hostAddress ?: "global"] = global
-                    try {
-                        val interfaces = NetworkInterface.getNetworkInterfaces()
-                        while (interfaces.hasMoreElements()) {
-                            val network = interfaces.nextElement()
-                            if (!network.isUp || network.isLoopback) continue
-                            for (address in network.interfaceAddresses) {
-                                if (address.address is Inet4Address) {
-                                    val broadcast = address.broadcast
-                                    if (broadcast != null) destinations[broadcast.hostAddress ?: broadcast.toString()] = broadcast
-                                }
-                            }
-                        }
-                    } catch (_: Exception) { }
-
-                    val message = "STUDYFLOW_DISCOVER_V1".toByteArray(Charsets.UTF_8)
-                    repeat(3) {
-                        for (target in destinations.values) {
-                            try {
-                                socket.send(DatagramPacket(message, message.size, target, 37021))
-                            } catch (_: Exception) { }
-                        }
-                        Thread.sleep(220)
-                    }
-
-                    val deadline = System.currentTimeMillis() + 6500L
-                    val buffer = ByteArray(1024)
-                    while (found == null && System.currentTimeMillis() < deadline) {
-                        val response = DatagramPacket(buffer, buffer.size)
-                        try {
-                            socket.receive(response)
-                            val text = String(response.data, 0, response.length, Charsets.UTF_8).trim()
-                            val prefix = "STUDYFLOW_SERVER_V1|"
-                            if (!text.startsWith(prefix)) continue
-                            val candidate = text.removePrefix(prefix).trimEnd('/')
-                            val uri = Uri.parse(candidate)
-                            if (uri.scheme == "http" && !uri.host.isNullOrBlank() && uri.port > 0 && verifyStudyFlowServer(candidate)) {
-                                found = candidate
-                                diagnostic = "سرور لپ‌تاپ پاسخ داد."
-                            }
-                        } catch (_: SocketTimeoutException) {
-                            // Keep listening until the discovery window expires.
-                        }
-                    }
-                    if (found == null) {
-                        diagnostic = "پیام شناسایی ارسال شد اما پاسخی نرسید. سرور لپ‌تاپ و مجوز فایروال ویندوز (UDP 37021 و TCP 8765) را بررسی کن."
-                    }
-                }
-            } catch (e: Exception) {
-                diagnostic = e.message ?: "امکان جست‌وجوی شبکه وجود نداشت."
-            }
-            if (found == null) {
-                val subnetMatch = scanLocalSubnetForLaptop()
-                if (subnetMatch != null) {
-                    found = subnetMatch
-                    diagnostic = "لپ‌تاپ با جست‌وجوی مستقیم شبکه پیدا شد."
-                } else {
-                    diagnostic = "لپ‌تاپ پیدا نشد. فایل HTML را مستقیم از درایو باز نکن؛ Start_StudyFlow.bat را اجرا کن، صفحهٔ http://127.0.0.1:8765 را باز نگه دار و به Python در فایروال شبکهٔ خصوصی اجازه بده."
-                }
-            }
+            val usbBase = "http://127.0.0.1:8765"
+            val connected = verifyStudyFlowServer(usbBase, 3000)
             runOnUiThread {
-                discoveredBaseUrl = found
-                if (found != null) {
-                    status.text = "لپ‌تاپ پیدا شد: ${Uri.parse(found).host}\nحالا QR جایزه را اسکن کن."
-                    toast("لپ‌تاپ پیدا شد.")
+                if (connected) {
+                    discoveredBaseUrl = usbBase
+                    status.text = "اتصال کابلی USB برقرار شد.\nحالا QR جایزه را از لپ‌تاپ اسکن کن."
+                    toast("اتصال کابلی برقرار شد.")
                 } else {
-                    status.text = "لپ‌تاپ پیدا نشد. $diagnostic"
-                    toast("پیدا کردن لپ‌تاپ ناموفق بود.")
+                    discoveredBaseUrl = null
+                    status.text = "اتصال USB برقرار نشد. کابل دیتادار را وصل کن، USB debugging را روشن و پیام اعتماد را تأیید کن؛ سپس Start_StudyFlow.bat را روی لپ‌تاپ اجرا کن."
+                    toast("سرور USB پیدا نشد.")
                 }
             }
         }.start()
