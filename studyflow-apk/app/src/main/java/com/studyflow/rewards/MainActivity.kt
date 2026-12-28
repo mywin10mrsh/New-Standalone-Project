@@ -1,11 +1,8 @@
 package com.studyflow.rewards
 
 import android.app.AppOpsManager
-import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +13,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.util.Base64
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import java.security.KeyFactory
+import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -25,20 +28,21 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
-    private val bluetoothPermissionRequest = 7001
-    private val bluetoothEnableRequest = 7002
+    private val rewardScanner = registerForActivityResult(ScanContract()) { result ->
+        val contents = result.contents
+        if (contents != null) processRewardQr(contents)
+    }
+    private val rewardPublicKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2tIcJj1oMYwqllCV/3TJsx6Z066EOTE2MeN05Xr/yAPccEZbimgRPeKEfQ/XDa5yzbbnFNcRgTMBTDqonF5AhctGoMM5nLOtR4JK2ZqWIWgzjgCFMArt3zrYpkiF+VppsJihnIW8DhXuH8rmuY+ni2l7oDvO/GNLnOM5rxu76EO/X2JLLVC9R325keCDcqO/0h+lY0VFd5v8TNv4NUqdZJ0Gryi7DaQELarrfG0hrGBGTwloKY8F/lNfj4aH9WrEJrHFH5BhLr1mpAsvzDkHo+dN83hwaubL7EPcH26izMzLUqOC0Fcw4GuQiCQd4QS9ok/q6Ad/Lo45RyPWyCQVSwIDAQAB"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
-        startBluetoothRewardServer()
         refreshStatus()
     }
 
     override fun onResume() {
         super.onResume()
         if (::status.isInitialized) {
-            startBluetoothRewardServer(requestIfMissing = false)
             refreshStatus()
         }
     }
@@ -65,7 +69,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(4))
         }
         val subtitle = TextView(this).apply {
-            text = "جایزه‌ها از طریق بلوتوث مستقیم از لپ‌تاپ به گوشی می‌آیند؛ بدون کابل و QR"
+            text = "QR جایزه را اسکن کن؛ بدون کابل، بلوتوث یا اتصال بین دستگاه‌ها"
             textSize = 14f
             setTextColor(0xFF687266.toInt())
             gravity = Gravity.CENTER
@@ -87,8 +91,8 @@ class MainActivity : AppCompatActivity() {
         addButton("کیف پول جایزه", "جایزه‌ها در کیف پول ذخیره می‌شوند، اما فقط تا ساعت ۰۰:۰۰ همان روز اعتبار دارند.") {
             showWallet()
         }
-        addButton("اتصال بلوتوث لپ‌تاپ", "بلوتوث گوشی را روشن کن؛ کد اتصال روی همین صفحه نمایش داده می‌شود.") {
-            checkBluetoothServer()
+        addButton("اسکن QR جایزه", "QR هر پارت را از زبانهٔ جوایز لپ‌تاپ اسکن کن؛ هر کد فقط یک‌بار اعتبار می‌گیرد.") {
+            startRewardScan()
         }
         addButton("روشن‌کردن دسترسی برنامه‌های در حال اجرا", "برای تشخیص اینکه کدام برنامه در پیش‌زمینه است.") {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -105,7 +109,7 @@ class MainActivity : AppCompatActivity() {
             stopMonitoring()
         }
         val warning = TextView(this).apply {
-            text = "روش اتصال: بلوتوث گوشی و لپ‌تاپ را روشن کن. در لپ‌تاپ از Chrome یا Edge دکمهٔ اتصال بلوتوث را بزن و کد ۸ رقمی این صفحه را وارد کن. کابل، Python، ADB یا نرم‌افزار کمکی لازم نیست."
+            text = "روش دریافت جایزه: در لپ‌تاپ زبانهٔ «جوایز» را باز کن و QR پارت تکمیل‌شده را با این برنامه اسکن کن. هیچ اتصال یا همگام‌سازی‌ای بین گوشی و لپ‌تاپ انجام نمی‌شود."
             textSize = 12f
             setTextColor(0xFF7C8278.toInt())
             setPadding(dp(2), dp(18), dp(2), dp(4))
@@ -148,68 +152,74 @@ class MainActivity : AppCompatActivity() {
         root.addView(group)
     }
 
-    private fun startBluetoothRewardServer(requestIfMissing: Boolean = true) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val required = arrayOf(
-                android.Manifest.permission.BLUETOOTH_CONNECT,
-                android.Manifest.permission.BLUETOOTH_ADVERTISE
-            )
-            val missing = required.filter {
-                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-            }
-            if (missing.isNotEmpty()) {
-                if (requestIfMissing) requestPermissions(missing.toTypedArray(), bluetoothPermissionRequest)
-                return
-            }
-        }
+    private fun startRewardScan() {
+        val options = ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("QR جایزهٔ Study Flow را در قاب دوربین قرار بده")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+        rewardScanner.launch(options)
+    }
 
-        val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-        val adapter = manager.adapter
-        if (adapter == null) {
-            Toast.makeText(this, "این گوشی آداپتور بلوتوث ندارد.", Toast.LENGTH_LONG).show()
-            return
-        }
-        if (!adapter.isEnabled) {
-            try {
-                startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), bluetoothEnableRequest)
-            } catch (_: Exception) {
-                Toast.makeText(this, "بلوتوث گوشی را از تنظیمات روشن کن.", Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-
+    private fun processRewardQr(raw: String) {
         try {
-            ContextCompat.startForegroundService(this, Intent(this, BluetoothRewardGattService::class.java))
-        } catch (_: Exception) {
-            Toast.makeText(this, "سرویس بلوتوث اجرا نشد؛ برنامه را دوباره باز کن.", Toast.LENGTH_LONG).show()
-        }
-    }
+            val payload = JSONObject(raw)
+            if (payload.optInt("v", 0) != 1) throw IllegalArgumentException("نسخهٔ QR پشتیبانی نمی‌شود.")
+            val eventId = payload.optString("id", "")
+            val date = payload.optString("date", "")
+            val part = payload.optInt("part", 0)
+            val minutes = payload.optInt("minutes", 0)
+            val encodedSignature = payload.optString("sig", "")
+            if (!eventId.matches(Regex("[a-fA-F0-9]{32}")) ||
+                !date.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) ||
+                part !in 1..2 || minutes !in setOf(15, 30, 45, 60) || encodedSignature.isBlank()
+            ) throw IllegalArgumentException("اطلاعات QR کامل یا معتبر نیست.")
 
-    private fun checkBluetoothServer() {
-        startBluetoothRewardServer()
-        Toast.makeText(this, "بلوتوث آماده‌سازی شد. کد ۸ رقمی را در لپ‌تاپ وارد کن.", Toast.LENGTH_LONG).show()
-        refreshStatus()
-    }
-
-    @Deprecated("Deprecated in Android API")
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == bluetoothPermissionRequest) {
-            if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-                startBluetoothRewardServer()
-                refreshStatus()
-            } else {
-                Toast.makeText(this, "برای اتصال لپ‌تاپ باید مجوزهای بلوتوث را بدهی.", Toast.LENGTH_LONG).show()
+            val canonical = "StudyFlow|1|$eventId|$date|$part|$minutes"
+            val publicBytes = Base64.decode(rewardPublicKey, Base64.DEFAULT)
+            val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(publicBytes))
+            val verifier = Signature.getInstance("SHA256withRSA")
+            verifier.initVerify(publicKey)
+            verifier.update(canonical.toByteArray(Charsets.UTF_8))
+            val signatureBytes = Base64.decode(encodedSignature, Base64.DEFAULT)
+            if (!verifier.verify(signatureBytes)) {
+                throw IllegalArgumentException("امضای QR معتبر نیست؛ این کد از برنامهٔ لپ‌تاپ صادر نشده است.")
             }
-        }
-    }
 
-    @Deprecated("Deprecated in Android API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == bluetoothEnableRequest && resultCode == RESULT_OK) {
-            startBluetoothRewardServer()
+            val saved = Prefs.depositReward(this, eventId, date, part, minutes)
+            when {
+                saved.optBoolean("expired") -> {
+                    AlertDialog.Builder(this)
+                        .setTitle("QR منقضی شده")
+                        .setMessage("این جایزه مربوط به روز دیگری است و بعد از نیمه‌شب قابل استفاده نیست.")
+                        .setPositiveButton("باشه", null)
+                        .show()
+                }
+                !saved.optBoolean("ok") -> throw IllegalArgumentException("ثبت جایزه انجام نشد.")
+                saved.optBoolean("duplicate") -> {
+                    AlertDialog.Builder(this)
+                        .setTitle("این QR قبلاً استفاده شده")
+                        .setMessage("این کد یک‌بار قبلاً در کیف پول ثبت شده است و دوباره اعتباری اضافه نمی‌کند. موجودی فعلی: " +
+                            saved.optInt("walletMinutes", 0) + " دقیقه")
+                        .setPositiveButton("باشه", null)
+                        .show()
+                }
+                else -> {
+                    AlertDialog.Builder(this)
+                        .setTitle("جایزه به کیف پول اضافه شد")
+                        .setMessage("جایزهٔ پارت $part با موفقیت ثبت شد.\nمقدار: $minutes دقیقه\nموجودی کیف پول: " +
+                            saved.optInt("walletMinutes", 0) + " دقیقه")
+                        .setPositiveButton("عالی", null)
+                        .show()
+                }
+            }
             refreshStatus()
+        } catch (e: Exception) {
+            AlertDialog.Builder(this)
+                .setTitle("QR قابل قبول نیست")
+                .setMessage(e.message ?: "کد خوانده‌شده معتبر نیست.")
+                .setPositiveButton("باشه", null)
+                .show()
         }
     }
 
@@ -230,17 +240,12 @@ class MainActivity : AppCompatActivity() {
         val active = Prefs.remaining(this) / 60_000L
         val usage = if (hasUsageAccess()) "فعال" else "نیازمند مجوز"
         val overlay = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) "فعال" else "نیازمند مجوز"
-        val bluetoothState = runCatching {
-            val manager = getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
-            if (manager.adapter?.isEnabled == true) "روشن" else "خاموش"
-        }.getOrDefault("نامشخص")
-        status.text = "اتصال Bluetooth LE: " + bluetoothState +
-            "\nکد اتصال لپ‌تاپ: " + Prefs.bluetoothPairCode(this) +
-            "\nبرنامه‌های انتخاب‌شده: " + apps +
-            "\nکیف پول ذخیره‌شده: " + wallet + " دقیقه" +
-            "\nاعتبار فعال برای برنامه‌ها: " + active + " دقیقه" +
-            "\nدسترسی Usage: " + usage +
-            "\nنمایش روی برنامه‌ها: " + overlay
+        status.text = "دریافت جایزه: اسکن QR یک‌بارمصرف" +
+            "\\nبرنامه‌های انتخاب‌شده: " + apps +
+            "\\nکیف پول ذخیره‌شده: " + wallet + " دقیقه" +
+            "\\nاعتبار فعال برای برنامه‌ها: " + active + " دقیقه" +
+            "\\nدسترسی Usage: " + usage +
+            "\\nنمایش روی برنامه‌ها: " + overlay
     }
 
     private fun showWallet() {
