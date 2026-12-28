@@ -30,6 +30,7 @@ import java.net.Inet4Address
 import java.net.SocketTimeoutException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -273,10 +274,10 @@ class MainActivity : AppCompatActivity() {
         try {
             val completion = ExecutorCompletionService<String?>(executor)
             hosts.forEach { host ->
-                completion.submit<String?> {
+                completion.submit(Callable<String?> {
                     val base = "http://$host:8765"
                     if (verifyStudyFlowServer(base, 650)) base else null
-                }
+                })
             }
             var completed = 0
             val deadline = System.currentTimeMillis() + 8500L
