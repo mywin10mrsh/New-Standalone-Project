@@ -30,6 +30,9 @@ import java.net.Inet4Address
 import java.net.SocketTimeoutException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
@@ -208,6 +211,15 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 diagnostic = e.message ?: "امکان جست‌وجوی شبکه وجود نداشت."
             }
+            if (found == null) {
+                val subnetMatch = scanLocalSubnetForLaptop()
+                if (subnetMatch != null) {
+                    found = subnetMatch
+                    diagnostic = "لپ‌تاپ با جست‌وجوی مستقیم شبکه پیدا شد."
+                } else {
+                    diagnostic = "لپ‌تاپ پیدا نشد. فایل HTML را مستقیم از درایو باز نکن؛ Start_StudyFlow.bat را اجرا کن، صفحهٔ http://127.0.0.1:8765 را باز نگه دار و به Python در فایروال شبکهٔ خصوصی اجازه بده."
+                }
+            }
             runOnUiThread {
                 discoveredBaseUrl = found
                 if (found != null) {
@@ -221,12 +233,74 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    private fun verifyStudyFlowServer(baseUrl: String): Boolean {
+    private fun localIpv4Candidates(): List<String> {
+        val candidates = linkedSetOf<String>()
+        try {
+            val interfaces = NetworkInterface.getNetworkInterfaces() ?: return emptyList()
+            while (interfaces.hasMoreElements() && candidates.size < 512) {
+                val network = interfaces.nextElement()
+                if (!network.isUp || network.isLoopback) continue
+                for (interfaceAddress in network.interfaceAddresses) {
+                    val address = interfaceAddress.address as? Inet4Address ?: continue
+                    if (address.isLoopbackAddress || address.isLinkLocalAddress) continue
+                    val bytes = address.address
+                    val localIp = bytes.fold(0L) { value, byte ->
+                        (value shl 8) or (byte.toLong() and 0xffL)
+                    }
+                    val prefix = interfaceAddress.networkPrefixLength.toInt().coerceIn(1, 30).coerceAtLeast(24)
+                    val mask = (0xffffffffL shl (32 - prefix)) and 0xffffffffL
+                    val networkIp = localIp and mask
+                    val broadcastIp = networkIp or (mask xor 0xffffffffL)
+                    var candidate = networkIp + 1
+                    while (candidate < broadcastIp && candidates.size < 512) {
+                        if (candidate != localIp) {
+                            candidates.add(
+                                "${(candidate shr 24) and 255}.${(candidate shr 16) and 255}.${(candidate shr 8) and 255}.${candidate and 255}"
+                            )
+                        }
+                        candidate++
+                    }
+                }
+            }
+        } catch (_: Exception) { }
+        return candidates.toList()
+    }
+
+    private fun scanLocalSubnetForLaptop(): String? {
+        val hosts = localIpv4Candidates()
+        if (hosts.isEmpty()) return null
+        val executor = Executors.newFixedThreadPool(32)
+        try {
+            val completion = ExecutorCompletionService<String?>(executor)
+            hosts.forEach { host ->
+                completion.submit<String?> {
+                    val base = "http://$host:8765"
+                    if (verifyStudyFlowServer(base, 650)) base else null
+                }
+            }
+            var completed = 0
+            val deadline = System.currentTimeMillis() + 8500L
+            while (completed < hosts.size && System.currentTimeMillis() < deadline) {
+                val future = completion.poll(250, TimeUnit.MILLISECONDS) ?: continue
+                completed++
+                try {
+                    val match = future.get()
+                    if (match != null) return match
+                } catch (_: Exception) { }
+            }
+        } catch (_: Exception) {
+        } finally {
+            executor.shutdownNow()
+        }
+        return null
+    }
+
+    private fun verifyStudyFlowServer(baseUrl: String, timeoutMs: Int = 1400): Boolean {
         var connection: HttpURLConnection? = null
         return try {
             connection = (URL("$baseUrl/api/health").openConnection() as HttpURLConnection).apply {
-                connectTimeout = 1400
-                readTimeout = 1400
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
                 requestMethod = "GET"
                 useCaches = false
             }
