@@ -165,6 +165,16 @@ class MainActivity : AppCompatActivity() {
     private fun processRewardQr(raw: String) {
         try {
             val payload = JSONObject(raw)
+            if (payload.optInt("v", 0) == 1 && payload.optString("type") == "test") {
+                val currentWallet = Prefs.walletBalanceMinutes(this)
+                AlertDialog.Builder(this)
+                    .setTitle("سکهٔ آزمایشی دریافت شد")
+                    .setMessage("اسکن QR آزمایشی با موفقیت انجام شد.\nاین فقط یک آزمایش است و کیف پول شارژ نشد.\nموجودی فعلی: " +
+                        currentWallet + " دقیقه")
+                    .setPositiveButton("باشه", null)
+                    .show()
+                return
+            }
             if (payload.optInt("v", 0) != 1) throw IllegalArgumentException("نسخهٔ QR پشتیبانی نمی‌شود.")
             val eventId = payload.optString("id", "")
             val date = payload.optString("date", "")
