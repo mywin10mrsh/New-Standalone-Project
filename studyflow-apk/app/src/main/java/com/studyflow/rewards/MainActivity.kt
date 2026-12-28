@@ -49,6 +49,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (showingSettings) buildWalletHome() else super.onBackPressed()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun buildUi() {
