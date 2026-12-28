@@ -83,7 +83,7 @@ class MainActivity : AppCompatActivity() {
         addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی، زمان جایزه را مصرف می‌کنند.") {
             startActivity(Intent(this, AppPickerActivity::class.java))
         }
-        addButton("کیف پول جایزه", "هر پارت تکمیل‌شده خودکار اینجا ذخیره می‌شود؛ هر وقت خواستی فعالش کن.") {
+        addButton("کیف پول جایزه", "جایزه‌ها در کیف پول ذخیره می‌شوند، اما فقط تا ساعت ۰۰:۰۰ همان روز اعتبار دارند.") {
             showWallet()
         }
         addButton("بررسی اتصال USB tethering", "کابل را وصل کن و از تنظیمات گوشی «تترینگ USB» را روشن کن.") {
@@ -238,7 +238,7 @@ class MainActivity : AppCompatActivity() {
             append("موجودی ذخیره‌شده: " + balance + " دقیقه\n\n")
             append("جایزه‌های اخیر:\n")
             append(if (rows.isEmpty()) "هنوز جایزه‌ای دریافت نشده است." else rows.joinToString("\n"))
-            append("\n\nجایزه‌ها تا وقتی فعالشان نکنی در کیف پول می‌مانند.")
+            append("\n\nاعتبار ذخیره‌شده فقط تا پایان همین روز معتبر است و رأس ساعت ۰۰:۰۰ باقی‌مانده می‌سوزد؛ به فردا منتقل نمی‌شود.")
         }
         AlertDialog.Builder(this)
             .setTitle("کیف پول Study Flow")
