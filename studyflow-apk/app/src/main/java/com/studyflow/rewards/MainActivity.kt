@@ -29,6 +29,7 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
+    private var showingSettings = false
     private val rewardScanner = registerForActivityResult(ScanContract()) { result ->
         val contents = result.contents
         if (contents != null) processRewardQr(contents)
@@ -54,46 +55,131 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply { isFillViewport = true }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(14), dp(20), dp(18))
+            setPadding(dp(20), dp(14), dp(20), dp(22))
             setBackgroundColor(0xFFF4EFE6.toInt())
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            view.setPadding(dp(20), dp(12) + bars.top, dp(20), dp(16) + bars.bottom)
+            view.setPadding(dp(20), dp(12) + bars.top, dp(20), dp(18) + bars.bottom)
             insets
         }
-        val title = TextView(this).apply {
-            text = "Study Flow Rewards"
-            textSize = 24f
+        scroll.addView(root)
+        setContentView(scroll)
+        buildWalletHome()
+    }
+
+    private fun persianDigits(value: String): String {
+        val digits = "۰۱۲۳۴۵۶۷۸۹"
+        return value.map { ch -> if (ch in '0'..'9') digits[ch - '0'] else ch }.joinToString("")
+    }
+
+    private fun buildWalletHome() {
+        showingSettings = false
+        root.removeAllViews()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(18))
+        }
+        val brand = TextView(this).apply {
+            text = "Study Flow"
+            textSize = 23f
             setTextColor(0xFF303932.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(4))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        val subtitle = TextView(this).apply {
-            text = "QR جایزه را اسکن کن؛ بدون کابل، بلوتوث یا اتصال بین دستگاه‌ها"
-            textSize = 14f
-            setTextColor(0xFF687266.toInt())
+        val gear = Button(this).apply {
+            text = "⚙"
+            isAllCaps = false
+            textSize = 23f
+            minWidth = dp(52)
+            minHeight = dp(48)
+            setPadding(dp(8), 0, dp(8), 0)
+            setTextColor(0xFF405A46.toInt())
+            background = roundedBackground(0xFFE7EBDD.toInt(), 15)
+            setOnClickListener { buildSettingsUi() }
+        }
+        header.addView(brand, LinearLayout.LayoutParams(0, dp(52), 1f))
+        header.addView(gear, LinearLayout.LayoutParams(dp(54), dp(50)))
+        root.addView(header)
+
+        val walletCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(4), 0, dp(18))
+            setPadding(dp(22), dp(34), dp(22), dp(38))
+            background = roundedBackground(0xFFE7EBDD.toInt(), 26)
+            elevation = dp(2).toFloat()
+        }
+        val walletIcon = TextView(this).apply {
+            text = "👛"
+            textSize = 54f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(12))
+        }
+        val label = TextView(this).apply {
+            text = "موجودی کیف پول جایزه"
+            textSize = 16f
+            setTextColor(0xFF607363.toInt())
+            gravity = Gravity.CENTER
         }
         status = TextView(this).apply {
-            textSize = 14f
-            setTextColor(0xFF303932.toInt())
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = roundedBackground(0xFFE7EBDD.toInt(), 14)
+            textSize = 39f
+            setTextColor(0xFF315D3E.toInt())
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, dp(10), 0, dp(8))
         }
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(status)
+        val hint = TextView(this).apply {
+            text = "اعتبار باقی‌مانده تا ساعت ۰۰:۰۰ امروز"
+            textSize = 12f
+            setTextColor(0xFF7C8278.toInt())
+            gravity = Gravity.CENTER
+        }
+        walletCard.addView(walletIcon)
+        walletCard.addView(label)
+        walletCard.addView(status)
+        walletCard.addView(hint)
+        root.addView(walletCard, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(40) })
+        refreshStatus()
+    }
 
-        addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی، زمان جایزه را مصرف می‌کنند.") {
+    private fun buildSettingsUi() {
+        showingSettings = true
+        root.removeAllViews()
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, dp(12))
+        }
+        val back = Button(this).apply {
+            text = "‹ کیف پول"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(0xFF405A46.toInt())
+            background = roundedBackground(0xFFE7EBDD.toInt(), 13)
+            setOnClickListener { buildWalletHome() }
+        }
+        val title = TextView(this).apply {
+            text = "تنظیمات"
+            textSize = 21f
+            setTextColor(0xFF303932.toInt())
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        header.addView(back, LinearLayout.LayoutParams(dp(115), dp(46)))
+        header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
+        root.addView(header)
+
+        addButton("اسکن QR جایزه", "QR جایزهٔ واقعی یا آزمایشی را با دوربین اسکن کن.") {
+            startRewardScan()
+        }
+        addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی، اعتبار جایزه را مصرف می‌کنند.") {
             startActivity(Intent(this, AppPickerActivity::class.java))
         }
-        addButton("کیف پول جایزه", "جایزه‌ها در کیف پول ذخیره می‌شوند، اما فقط تا ساعت ۰۰:۰۰ همان روز اعتبار دارند.") {
+        addButton("نمایش کیف پول و تاریخچه", "موجودی فعلی و جایزه‌های ثبت‌شده را ببین یا اعتبار امروز را فعال کن.") {
             showWallet()
-        }
-        addButton("اسکن QR جایزه", "QR هر پارت را از زبانهٔ جوایز لپ‌تاپ اسکن کن؛ هر کد فقط یک‌بار اعتبار می‌گیرد.") {
-            startRewardScan()
         }
         addButton("روشن‌کردن دسترسی برنامه‌های در حال اجرا", "برای تشخیص اینکه کدام برنامه در پیش‌زمینه است.") {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -109,16 +195,13 @@ class MainActivity : AppCompatActivity() {
         addButton("توقف پایش", "پایش برنامه‌های انتخابی را متوقف می‌کند.", primary = false) {
             stopMonitoring()
         }
-        val warning = TextView(this).apply {
-            text = "روش دریافت جایزه: در لپ‌تاپ زبانهٔ «جوایز» را باز کن و QR پارت تکمیل‌شده را با این برنامه اسکن کن. هیچ اتصال یا همگام‌سازی‌ای بین گوشی و لپ‌تاپ انجام نمی‌شود."
+        val note = TextView(this).apply {
+            text = "کیف پول فقط موجودی جایزه‌های همین روز را نگه می‌دارد. اعتبار باقی‌مانده رأس ساعت ۰۰:۰۰ منقضی می‌شود."
             textSize = 12f
             setTextColor(0xFF7C8278.toInt())
-            setPadding(dp(2), dp(18), dp(2), dp(4))
+            setPadding(dp(3), dp(18), dp(3), dp(6))
         }
-        root.addView(warning)
-        scroll.addView(root)
-        setContentView(scroll)
-        ViewCompat.requestApplyInsets(root)
+        root.addView(note)
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int) = android.graphics.drawable.GradientDrawable().apply {
@@ -246,17 +329,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshStatus() {
-        val apps = Prefs.selectedPackages(this).size
         val wallet = Prefs.walletBalanceMinutes(this)
-        val active = Prefs.remaining(this) / 60_000L
-        val usage = if (hasUsageAccess()) "فعال" else "نیازمند مجوز"
-        val overlay = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) "فعال" else "نیازمند مجوز"
-        status.text = "دریافت جایزه: اسکن QR یک‌بارمصرف" +
-            "\nبرنامه‌های انتخاب‌شده: " + apps +
-            "\nکیف پول ذخیره‌شده: " + wallet + " دقیقه" +
-            "\nاعتبار فعال برای برنامه‌ها: " + active + " دقیقه" +
-            "\nدسترسی Usage: " + usage +
-            "\nنمایش روی برنامه‌ها: " + overlay
+        status.text = persianDigits(wallet.toString()) + " دقیقه"
     }
 
     private fun showWallet() {
