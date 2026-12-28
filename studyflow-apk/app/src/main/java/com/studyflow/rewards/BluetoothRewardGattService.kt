@@ -50,6 +50,11 @@ class BluetoothRewardGattService : Service() {
     }
 
     private val gattCallback = object : BluetoothGattServerCallback() {
+        override fun onServiceAdded(status: Int, service: BluetoothGattService) {
+            if (service.uuid == SERVICE_UUID && status == BluetoothGatt.GATT_SUCCESS) startAdvertising()
+            else updateNotification("ثبت سرویس بلوتوث ناموفق بود")
+        }
+
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             connected = newState == BluetoothProfile.STATE_CONNECTED
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
