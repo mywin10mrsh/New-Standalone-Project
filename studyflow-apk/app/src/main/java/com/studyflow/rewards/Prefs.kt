@@ -12,6 +12,7 @@ object Prefs {
     private const val KEY_WALLET_EVENTS = "wallet_events"
     private const val KEY_WALLET_HISTORY = "wallet_history"
     private const val KEY_BRIDGE_TOKEN = "usb_bridge_token"
+    private const val KEY_BLUETOOTH_PAIR_CODE = "bluetooth_pair_code"
     private val walletLock = Any()
 
     private fun p(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -78,6 +79,14 @@ object Prefs {
         val token = bytes.joinToString("") { "%02x".format(it) }
         prefs.edit().putString(KEY_BRIDGE_TOKEN, token).commit()
         token
+    }
+
+    fun bluetoothPairCode(context: Context): String = synchronized(walletLock) {
+        val prefs = p(context)
+        prefs.getString(KEY_BLUETOOTH_PAIR_CODE, null)?.takeIf { it.matches(Regex("[0-9]{8}")) }?.let { return@synchronized it }
+        val code = (SecureRandom().nextInt(90_000_000) + 10_000_000).toString()
+        prefs.edit().putString(KEY_BLUETOOTH_PAIR_CODE, code).commit()
+        code
     }
 
     fun depositReward(context: Context, eventId: String, date: String, part: Int, minutes: Int): JSONObject =
