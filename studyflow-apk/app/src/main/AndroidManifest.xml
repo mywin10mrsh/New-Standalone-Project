@@ -44,14 +44,6 @@
                 android:value="Bluetooth LE GATT bridge for local study rewards" />
         </service>
         <service
-            android:name=".UsbTetherRewardServerService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Local USB-tether reward message receiver and wallet bridge" />
-        </service>
-        <service
             android:name=".AppWatcherService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
