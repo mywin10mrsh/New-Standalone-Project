@@ -11,8 +11,8 @@ android {
         applicationId = "com.studyflow.rewards"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     compileOptions {
@@ -26,5 +26,4 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.activity:activity-ktx:1.9.3")
-    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }
