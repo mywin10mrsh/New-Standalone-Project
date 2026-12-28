@@ -280,6 +280,15 @@ class MainActivity : AppCompatActivity() {
         try {
             val payload = JSONObject(raw)
             if (payload.optInt("v", 0) == 1 && payload.optString("type") == "test") {
+                val testId = payload.optString("id", "")
+                if (!Prefs.consumeTestQrOnce(this, testId)) {
+                    AlertDialog.Builder(this)
+                        .setTitle("این QR آزمایشی قبلاً استفاده شده")
+                        .setMessage("هر QR آزمایشی هم فقط یک‌بار در این گوشی پذیرفته می‌شود. کیف پول تغییری نکرد.")
+                        .setPositiveButton("باشه", null)
+                        .show()
+                    return
+                }
                 val currentWallet = Prefs.walletBalanceMinutes(this)
                 AlertDialog.Builder(this)
                     .setTitle("سکهٔ آزمایشی دریافت شد")
