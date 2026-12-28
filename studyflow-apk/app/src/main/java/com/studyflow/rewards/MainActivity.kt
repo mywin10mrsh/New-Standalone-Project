@@ -242,11 +242,11 @@ class MainActivity : AppCompatActivity() {
         val usage = if (hasUsageAccess()) "فعال" else "نیازمند مجوز"
         val overlay = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) "فعال" else "نیازمند مجوز"
         status.text = "دریافت جایزه: اسکن QR یک‌بارمصرف" +
-            "\\nبرنامه‌های انتخاب‌شده: " + apps +
-            "\\nکیف پول ذخیره‌شده: " + wallet + " دقیقه" +
-            "\\nاعتبار فعال برای برنامه‌ها: " + active + " دقیقه" +
-            "\\nدسترسی Usage: " + usage +
-            "\\nنمایش روی برنامه‌ها: " + overlay
+            "\nبرنامه‌های انتخاب‌شده: " + apps +
+            "\nکیف پول ذخیره‌شده: " + wallet + " دقیقه" +
+            "\nاعتبار فعال برای برنامه‌ها: " + active + " دقیقه" +
+            "\nدسترسی Usage: " + usage +
+            "\nنمایش روی برنامه‌ها: " + overlay
     }
 
     private fun showWallet() {
