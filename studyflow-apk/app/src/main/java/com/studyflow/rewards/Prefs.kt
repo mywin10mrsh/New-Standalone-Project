@@ -10,6 +10,7 @@ object Prefs {
     private const val KEY_WALLET_DAY = "wallet_day"
     private const val KEY_WALLET_EVENTS = "wallet_events"
     private const val KEY_WALLET_HISTORY = "wallet_history"
+    private const val KEY_USED_TEST_QR_IDS = "used_test_qr_ids"
     private val walletLock = Any()
 
     private fun p(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -66,6 +67,15 @@ object Prefs {
     fun walletBalanceMinutes(context: Context): Int {
         ensureDay(context)
         return p(context).getInt(KEY_WALLET_MINUTES, 0).coerceAtLeast(0)
+    }
+
+    fun consumeTestQrOnce(context: Context, eventId: String): Boolean = synchronized(walletLock) {
+        if (!eventId.matches(Regex("[a-fA-F0-9]{32}"))) return@synchronized false
+        val prefs = p(context)
+        val used = prefs.getStringSet(KEY_USED_TEST_QR_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (eventId in used) return@synchronized false
+        used.add(eventId)
+        prefs.edit().putStringSet(KEY_USED_TEST_QR_IDS, used.toSet()).commit()
     }
 
     fun depositReward(context: Context, eventId: String, date: String, part: Int, minutes: Int): JSONObject =
