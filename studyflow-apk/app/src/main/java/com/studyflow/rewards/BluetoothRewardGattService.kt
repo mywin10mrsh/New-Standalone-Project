@@ -160,7 +160,7 @@ class BluetoothRewardGattService : Service() {
             updateNotification("بلوتوث گوشی خاموش است")
             return
         }
-        if (!adapter.isMultipleAdvertisementSupported || adapter.bluetoothLeAdvertiser == null) {
+        if (adapter.bluetoothLeAdvertiser == null) {
             updateNotification("این گوشی از ارسال BLE پشتیبانی نمی‌کند")
             return
         }
