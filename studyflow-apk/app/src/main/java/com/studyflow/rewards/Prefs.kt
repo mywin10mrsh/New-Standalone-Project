@@ -8,6 +8,7 @@ import java.security.SecureRandom
 object Prefs {
     private const val FILE = "study_flow_rewards"
     private const val KEY_WALLET_MINUTES = "wallet_minutes"
+    private const val KEY_WALLET_DAY = "wallet_day"
     private const val KEY_WALLET_EVENTS = "wallet_events"
     private const val KEY_WALLET_HISTORY = "wallet_history"
     private const val KEY_BRIDGE_TOKEN = "usb_bridge_token"
@@ -26,16 +27,27 @@ object Prefs {
     fun setMonitoring(context: Context, value: Boolean) { p(context).edit().putBoolean("monitoring", value).apply() }
 
     private fun ensureDay(context: Context) {
+        val prefs = p(context)
         val today = java.time.LocalDate.now().toString()
-        if (p(context).getString("reward_day", "") != today) {
-            p(context).edit()
-                .putString("reward_day", today)
+        val edit = prefs.edit()
+        var changed = false
+
+        if (prefs.getString("reward_day", "") != today) {
+            edit.putString("reward_day", today)
                 .putLong("remaining_ms", 0L)
                 .putLong("last_tick", 0L)
-                // Wallet funds are day-bound too: unused balance expires at midnight.
-                .putInt(KEY_WALLET_MINUTES, 0)
-                .apply()
+            changed = true
         }
+
+        // A missing wallet_day means this balance came from an older app version
+        // and cannot be proven to belong to today, so expire it during migration.
+        if (prefs.getString(KEY_WALLET_DAY, "") != today) {
+            edit.putString(KEY_WALLET_DAY, today)
+                .putInt(KEY_WALLET_MINUTES, 0)
+            changed = true
+        }
+
+        if (changed) edit.apply()
     }
 
     fun remaining(context: Context): Long {
@@ -110,6 +122,7 @@ object Prefs {
                 .putString(KEY_WALLET_EVENTS, events.toString())
                 .putString(KEY_WALLET_HISTORY, trimmed.toString())
                 .putInt(KEY_WALLET_MINUTES, balance)
+                .putString(KEY_WALLET_DAY, today)
                 .commit()
             JSONObject()
                 .put("ok", true)
