@@ -18,14 +18,20 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.zxing.integration.android.IntentIntegrator
 import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
+    private var discoveredBaseUrl: String? = null
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchScanner() else toast("برای اسکن QR باید اجازهٔ دوربین را بدهی.")
@@ -39,35 +45,46 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); if (::status.isInitialized) updateStatus() }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun buildUi() {
-        val scroll = ScrollView(this)
+        val scroll = ScrollView(this).apply { fillViewport = true }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 28)
+            setPadding(dp(20), dp(14), dp(20), dp(18))
             setBackgroundColor(0xFFF4EFE6.toInt())
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(dp(20), dp(12) + bars.top, dp(20), dp(16) + bars.bottom)
+            insets
         }
         val title = TextView(this).apply {
             text = "Study Flow Rewards"
-            textSize = 25f
+            textSize = 24f
             setTextColor(0xFF303932.toInt())
             gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(4))
         }
         val subtitle = TextView(this).apply {
             text = "دسترسی برنامه‌های انتخابی فقط در زمان جایزه"
             textSize = 14f
             setTextColor(0xFF687266.toInt())
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 20)
+            setPadding(0, dp(4), 0, dp(18))
         }
         status = TextView(this).apply {
             textSize = 14f
             setTextColor(0xFF303932.toInt())
-            setPadding(16, 16, 16, 16)
-            setBackgroundColor(0xFFE7EBDD.toInt())
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = roundedBackground(0xFFE7EBDD.toInt(), 14)
         }
         root.addView(title); root.addView(subtitle); root.addView(status)
         addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی مدیریت می‌شوند.") {
             startActivity(Intent(this, AppPickerActivity::class.java))
+        }
+        addButton("پیدا کردن خودکار لپ‌تاپ", "بدون وارد کردن IP؛ لپ‌تاپ باید برنامهٔ Study Flow را اجرا کرده و به همین هات‌اسپات وصل باشد.") {
+            discoverLaptop()
         }
         addButton("دادن مجوز دسترسی به برنامه‌های در حال اجرا", "برای تشخیص اینکه کدام برنامه در پیش‌زمینه است.") {
             startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
@@ -75,25 +92,88 @@ class MainActivity : AppCompatActivity() {
         addButton("دادن مجوز نمایش روی برنامه‌ها", "برای نمایش صفحهٔ قفل روی برنامه‌های انتخابی پس از پایان جایزه.") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-        addButton("اسکن QR جایزه", "گوشی و لپ‌تاپ باید به یک شبکهٔ محلی / هات‌اسپات متصل باشند.") { requestCameraAndScan() }
+        addButton("اسکن QR جایزه", "بعد از پیدا شدن لپ‌تاپ، کد QR جایزه را اسکن کن.") { requestCameraAndScan() }
         addButton("فعال‌کردن پایش", "پایش فقط روی برنامه‌هایی اعمال می‌شود که خودت انتخاب کرده‌ای.") { startMonitoring() }
-        addButton("توقف پایش", "پایش برنامه‌ها را متوقف می‌کند.") { stopMonitoring() }
+        addButton("توقف پایش", "پایش برنامه‌ها را متوقف می‌کند.", primary = false) { stopMonitoring() }
         val warning = TextView(this).apply {
             text = "نکته: اندروید ممکن است سرویس پس‌زمینه را محدود کند. این ابزار قفل سیستمی یا ضد دورزدن نیست؛ برای عملکرد بهتر باید مجوزها را بدهی و محدودیت باتری را برای برنامه برداری."
             textSize = 12f
             setTextColor(0xFF7C8278.toInt())
-            setPadding(2, 20, 2, 4)
+            setPadding(dp(2), dp(18), dp(2), dp(4))
         }
         root.addView(warning)
         scroll.addView(root)
         setContentView(scroll)
+        ViewCompat.requestApplyInsets(root)
     }
 
-    private fun addButton(label: String, hint: String, action: () -> Unit) {
-        val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 18, 0, 0) }
-        val button = Button(this).apply { text = label; isAllCaps = false; setOnClickListener { action() } }
-        val desc = TextView(this).apply { text = hint; textSize = 11f; setTextColor(0xFF7C8278.toInt()); setPadding(4, 4, 4, 0) }
-        group.addView(button); group.addView(desc); root.addView(group)
+    private fun roundedBackground(color: Int, radiusDp: Int) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radiusDp).toFloat()
+    }
+
+    private fun addButton(label: String, hint: String, primary: Boolean = true, action: () -> Unit) {
+        val group = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        val button = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 15f
+            minHeight = dp(54)
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFF4A554A.toInt())
+            background = roundedBackground(if (primary) 0xFF638B67.toInt() else 0xFFE1E5D9.toInt(), 15)
+            elevation = dp(2).toFloat()
+            setOnClickListener { action() }
+        }
+        val desc = TextView(this).apply {
+            text = hint
+            textSize = 11.5f
+            setTextColor(0xFF7C8278.toInt())
+            setPadding(dp(5), dp(5), dp(5), 0)
+        }
+        group.addView(button)
+        group.addView(desc)
+        root.addView(group)
+    }
+
+    private fun discoverLaptop() {
+        discoveredBaseUrl = null
+        status.text = "در حال جست‌وجوی لپ‌تاپ در شبکهٔ محلی…"
+        Thread {
+            var found: String? = null
+            try {
+                DatagramSocket().use { socket ->
+                    socket.broadcast = true
+                    socket.soTimeout = 4500
+                    val message = "STUDYFLOW_DISCOVER_V1".toByteArray(Charsets.UTF_8)
+                    val packet = DatagramPacket(message, message.size, InetAddress.getByName("255.255.255.255"), 37021)
+                    socket.send(packet)
+                    val buffer = ByteArray(1024)
+                    val response = DatagramPacket(buffer, buffer.size)
+                    socket.receive(response)
+                    val text = String(response.data, 0, response.length, Charsets.UTF_8).trim()
+                    val prefix = "STUDYFLOW_SERVER_V1|"
+                    if (text.startsWith(prefix)) {
+                        val candidate = text.removePrefix(prefix)
+                        val uri = Uri.parse(candidate)
+                        if (uri.scheme == "http" && !uri.host.isNullOrBlank() && uri.port > 0) found = candidate.trimEnd('/')
+                    }
+                }
+            } catch (_: Exception) { }
+            runOnUiThread {
+                discoveredBaseUrl = found
+                if (found != null) {
+                    status.text = "لپ‌تاپ پیدا شد: ${Uri.parse(found).host}\nحالا QR جایزه را اسکن کن."
+                    toast("لپ‌تاپ پیدا شد.")
+                } else {
+                    status.text = "لپ‌تاپ پیدا نشد. مطمئن شو هر دو دستگاه به یک هات‌اسپات وصل‌اند و برنامهٔ لپ‌تاپ باز است."
+                    toast("پیدا کردن لپ‌تاپ ناموفق بود.")
+                }
+            }
+        }.start()
     }
 
     @Suppress("DEPRECATION")
@@ -112,7 +192,8 @@ class MainActivity : AppCompatActivity() {
         val usage = if (hasUsageAccess()) "روشن" else "نیازمند مجوز"
         val overlay = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)) "روشن" else "نیازمند مجوز"
         val mins = Prefs.remaining(this) / 60_000L
-        status.text = "برنامه‌های انتخاب‌شده: $apps\nدسترسی Usage: $usage\nنمایش روی برنامه‌ها: $overlay\nاعتبار جایزهٔ باقی‌مانده: $mins دقیقه\nپایش: ${if (Prefs.monitoring(this)) "فعال" else "خاموش"}"
+        val laptop = discoveredBaseUrl?.let { Uri.parse(it).host } ?: "هنوز پیدا نشده"
+        status.text = "برنامه‌های انتخاب‌شده: $apps\nدسترسی Usage: $usage\nنمایش روی برنامه‌ها: $overlay\nلپ‌تاپ: $laptop\nاعتبار جایزهٔ باقی‌مانده: $mins دقیقه\nپایش: ${if (Prefs.monitoring(this)) "فعال" else "خاموش"}"
     }
 
     private fun requestCameraAndScan() {
@@ -144,10 +225,16 @@ class MainActivity : AppCompatActivity() {
             toast("این QR مربوط به جایزهٔ Study Flow نیست.")
             return
         }
+        val requestUrl = discoveredBaseUrl?.let { base ->
+            Uri.parse(base).buildUpon()
+                .encodedPath(uri.encodedPath ?: "/api/redeem")
+                .encodedQuery(uri.encodedQuery)
+                .build().toString()
+        } ?: contents
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(contents).openConnection() as HttpURLConnection).apply {
+                connection = (URL(requestUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"; connectTimeout = 7000; readTimeout = 7000
                 }
                 val responseCode = connection.responseCode
