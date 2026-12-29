@@ -11,9 +11,40 @@ object Prefs {
     private const val KEY_WALLET_EVENTS = "wallet_events"
     private const val KEY_WALLET_HISTORY = "wallet_history"
     private const val KEY_USED_TEST_QR_IDS = "used_test_qr_ids"
+    private const val TEST_PREFIX = "test_"
     private val walletLock = Any()
 
     private fun p(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    fun isTestMode(context: Context): Boolean = p(context).getBoolean("test_mode", false)
+
+    private fun key(context: Context, realKey: String): String =
+        if (isTestMode(context)) TEST_PREFIX + realKey else realKey
+
+    private fun clearTestData(context: Context) {
+        val prefs = p(context)
+        prefs.edit()
+            .remove(TEST_PREFIX + KEY_WALLET_MINUTES)
+            .remove(TEST_PREFIX + KEY_WALLET_DAY)
+            .remove(TEST_PREFIX + KEY_WALLET_EVENTS)
+            .remove(TEST_PREFIX + KEY_WALLET_HISTORY)
+            .remove(TEST_PREFIX + "reward_day")
+            .remove(TEST_PREFIX + "remaining_ms")
+            .remove(TEST_PREFIX + "last_tick")
+            .remove(TEST_PREFIX + KEY_USED_TEST_QR_IDS)
+            .commit()
+    }
+
+    fun setTestMode(context: Context, enabled: Boolean) = synchronized(walletLock) {
+        val current = isTestMode(context)
+        if (current == enabled) return@synchronized
+        if (enabled) {
+            clearTestData(context)
+            p(context).edit().putBoolean("test_mode", true).commit()
+        } else {
+            p(context).edit().putBoolean("test_mode", false).commit()
+            clearTestData(context)
+        }
+    }
 
     fun selectedPackages(context: Context): Set<String> =
         p(context).getStringSet("selected_packages", emptySet())?.toSet() ?: emptySet()
@@ -28,35 +59,37 @@ object Prefs {
     private fun ensureDay(context: Context) {
         val prefs = p(context)
         val today = java.time.LocalDate.now().toString()
+        val walletDayKey = key(context, KEY_WALLET_DAY)
+        val walletMinutesKey = key(context, KEY_WALLET_MINUTES)
+        val rewardDayKey = key(context, "reward_day")
+        val remainingKey = key(context, "remaining_ms")
+        val lastTickKey = key(context, "last_tick")
         val edit = prefs.edit()
         var changed = false
 
-        if (prefs.getString("reward_day", "") != today) {
-            edit.putString("reward_day", today)
-                .putLong("remaining_ms", 0L)
-                .putLong("last_tick", 0L)
+        if (prefs.getString(rewardDayKey, "") != today) {
+            edit.putString(rewardDayKey, today)
+                .putLong(remainingKey, 0L)
+                .putLong(lastTickKey, 0L)
             changed = true
         }
 
-        // A missing wallet_day means this balance came from an older app version
-        // and cannot be proven to belong to today, so expire it during migration.
-        if (prefs.getString(KEY_WALLET_DAY, "") != today) {
-            edit.putString(KEY_WALLET_DAY, today)
-                .putInt(KEY_WALLET_MINUTES, 0)
+        if (prefs.getString(walletDayKey, "") != today) {
+            edit.putString(walletDayKey, today)
+                .putInt(walletMinutesKey, 0)
             changed = true
         }
-
         if (changed) edit.apply()
     }
 
     fun remaining(context: Context): Long {
         ensureDay(context)
-        return p(context).getLong("remaining_ms", 0L).coerceAtLeast(0L)
+        return p(context).getLong(key(context, "remaining_ms"), 0L).coerceAtLeast(0L)
     }
 
     fun setRemaining(context: Context, value: Long) {
         ensureDay(context)
-        p(context).edit().putLong("remaining_ms", value.coerceAtLeast(0L)).apply()
+        p(context).edit().putLong(key(context, "remaining_ms"), value.coerceAtLeast(0L)).apply()
     }
 
     fun addReward(context: Context, minutes: Int) {
@@ -66,72 +99,97 @@ object Prefs {
 
     fun walletBalanceMinutes(context: Context): Int {
         ensureDay(context)
-        return p(context).getInt(KEY_WALLET_MINUTES, 0).coerceAtLeast(0)
+        return p(context).getInt(key(context, KEY_WALLET_MINUTES), 0).coerceAtLeast(0)
     }
 
     fun consumeTestQrOnce(context: Context, eventId: String): Boolean = synchronized(walletLock) {
         if (!eventId.matches(Regex("[a-fA-F0-9]{32}"))) return@synchronized false
         val prefs = p(context)
-        val used = prefs.getStringSet(KEY_USED_TEST_QR_IDS, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val usedKey = key(context, KEY_USED_TEST_QR_IDS)
+        val used = prefs.getStringSet(usedKey, emptySet())?.toMutableSet() ?: mutableSetOf()
         if (eventId in used) return@synchronized false
         used.add(eventId)
-        prefs.edit().putStringSet(KEY_USED_TEST_QR_IDS, used.toSet()).commit()
+        prefs.edit().putStringSet(usedKey, used.toSet()).commit()
     }
 
-    fun depositReward(context: Context, eventId: String, date: String, part: Int, minutes: Int): JSONObject =
-        synchronized(walletLock) {
-            ensureDay(context)
-            val today = java.time.LocalDate.now().toString()
-            if (date != today) {
-                return@synchronized JSONObject()
-                    .put("ok", false)
-                    .put("expired", true)
-                    .put("walletMinutes", walletBalanceMinutes(context))
-                    .put("creditedMinutes", 0)
-            }
-            val prefs = p(context)
-            val events = runCatching { JSONObject(prefs.getString(KEY_WALLET_EVENTS, "{}") ?: "{}") }
-                .getOrElse { JSONObject() }
-            val history = runCatching { JSONArray(prefs.getString(KEY_WALLET_HISTORY, "[]") ?: "[]") }
-                .getOrElse { JSONArray() }
-            val existing = events.optJSONObject(eventId)
-            if (existing != null) {
-                return@synchronized JSONObject()
-                    .put("ok", true)
-                    .put("duplicate", true)
-                    .put("walletMinutes", walletBalanceMinutes(context))
-                    .put("creditedMinutes", existing.optInt("minutes", 0))
-            }
-
-            val safeMinutes = minutes.coerceIn(1, 120)
-            val entry = JSONObject()
-                .put("eventId", eventId)
-                .put("date", date)
-                .put("part", part)
-                .put("minutes", safeMinutes)
-                .put("savedAt", System.currentTimeMillis())
-            events.put(eventId, entry)
-            history.put(entry)
-            val trimmed = JSONArray()
-            val start = (history.length() - 150).coerceAtLeast(0)
-            for (i in start until history.length()) trimmed.put(history.getJSONObject(i))
-            val balance = walletBalanceMinutes(context) + safeMinutes
-            prefs.edit()
-                .putString(KEY_WALLET_EVENTS, events.toString())
-                .putString(KEY_WALLET_HISTORY, trimmed.toString())
-                .putInt(KEY_WALLET_MINUTES, balance)
-                .putString(KEY_WALLET_DAY, today)
-                .commit()
-            JSONObject()
-                .put("ok", true)
-                .put("duplicate", false)
-                .put("walletMinutes", balance)
-                .put("creditedMinutes", safeMinutes)
+    fun depositReward(
+        context: Context,
+        eventId: String,
+        date: String,
+        phase: Int,
+        minutes: Int,
+        testReward: Boolean
+    ): JSONObject = synchronized(walletLock) {
+        ensureDay(context)
+        val testMode = isTestMode(context)
+        if (testMode != testReward) {
+            return@synchronized JSONObject()
+                .put("ok", false)
+                .put("wrongMode", true)
+                .put("walletMinutes", walletBalanceMinutes(context))
+                .put("creditedMinutes", 0)
         }
+
+        val today = java.time.LocalDate.now().toString()
+        if (date != today) {
+            return@synchronized JSONObject()
+                .put("ok", false)
+                .put("expired", true)
+                .put("walletMinutes", walletBalanceMinutes(context))
+                .put("creditedMinutes", 0)
+        }
+
+        if (phase !in 1..2 || minutes !in 5..300 || minutes % 5 != 0) {
+            return@synchronized JSONObject().put("ok", false).put("invalid", true)
+        }
+
+        val prefs = p(context)
+        val eventsKey = key(context, KEY_WALLET_EVENTS)
+        val historyKey = key(context, KEY_WALLET_HISTORY)
+        val walletKey = key(context, KEY_WALLET_MINUTES)
+        val walletDayKey = key(context, KEY_WALLET_DAY)
+        val events = runCatching { JSONObject(prefs.getString(eventsKey, "{}") ?: "{}") }
+            .getOrElse { JSONObject() }
+        val history = runCatching { JSONArray(prefs.getString(historyKey, "[]") ?: "[]") }
+            .getOrElse { JSONArray() }
+        val existing = events.optJSONObject(eventId)
+        if (existing != null) {
+            return@synchronized JSONObject()
+                .put("ok", true)
+                .put("duplicate", true)
+                .put("walletMinutes", walletBalanceMinutes(context))
+                .put("creditedMinutes", existing.optInt("minutes", 0))
+        }
+
+        val entry = JSONObject()
+            .put("eventId", eventId)
+            .put("date", date)
+            .put("phase", phase)
+            .put("minutes", minutes)
+            .put("test", testReward)
+            .put("savedAt", System.currentTimeMillis())
+        events.put(eventId, entry)
+        history.put(entry)
+        val trimmed = JSONArray()
+        val start = (history.length() - 150).coerceAtLeast(0)
+        for (i in start until history.length()) trimmed.put(history.getJSONObject(i))
+        val balance = walletBalanceMinutes(context) + minutes
+        prefs.edit()
+            .putString(eventsKey, events.toString())
+            .putString(historyKey, trimmed.toString())
+            .putInt(walletKey, balance)
+            .putString(walletDayKey, today)
+            .commit()
+        JSONObject()
+            .put("ok", true)
+            .put("duplicate", false)
+            .put("walletMinutes", balance)
+            .put("creditedMinutes", minutes)
+    }
 
     fun walletHistory(context: Context): List<JSONObject> {
         ensureDay(context)
-        val raw = p(context).getString(KEY_WALLET_HISTORY, "[]") ?: "[]"
+        val raw = p(context).getString(key(context, KEY_WALLET_HISTORY), "[]") ?: "[]"
         val array = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
         return (array.length() - 1 downTo 0).mapNotNull { index ->
             runCatching { array.getJSONObject(index) }.getOrNull()
@@ -141,12 +199,14 @@ object Prefs {
     fun activateWallet(context: Context): Int = synchronized(walletLock) {
         ensureDay(context)
         val prefs = p(context)
-        val wallet = prefs.getInt(KEY_WALLET_MINUTES, 0).coerceAtLeast(0)
+        val walletKey = key(context, KEY_WALLET_MINUTES)
+        val remainingKey = key(context, "remaining_ms")
+        val wallet = prefs.getInt(walletKey, 0).coerceAtLeast(0)
         if (wallet <= 0) return@synchronized 0
-        val active = prefs.getLong("remaining_ms", 0L).coerceAtLeast(0L)
+        val active = prefs.getLong(remainingKey, 0L).coerceAtLeast(0L)
         prefs.edit()
-            .putLong("remaining_ms", active + wallet * 60_000L)
-            .putInt(KEY_WALLET_MINUTES, 0)
+            .putLong(remainingKey, active + wallet * 60_000L)
+            .putInt(walletKey, 0)
             .commit()
         wallet
     }
