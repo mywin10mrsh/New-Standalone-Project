@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(12))
         }
         val label = TextView(this).apply {
-            text = "موجودی کیف پول جایزه"
+            text = if (Prefs.isTestMode(this)) "موجودی کیف پول آزمایشی" else "موجودی کیف پول جایزه"
             textSize = 16f
             setTextColor(0xFF607363.toInt())
             gravity = Gravity.CENTER
@@ -203,6 +203,15 @@ class MainActivity : AppCompatActivity() {
         header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
         root.addView(header)
 
+        addButton(
+            if (Prefs.isTestMode(this)) "خاموش‌کردن حالت آزمایش" else "روشن‌کردن حالت آزمایش",
+            "اعتبار آزمایشی در کیف پول جدا ذخیره می‌شود و با خاموش‌کردن این حالت پاک می‌شود."
+        ) {
+            val enabled = !Prefs.isTestMode(this)
+            Prefs.setTestMode(this, enabled)
+            Toast.makeText(this, if (enabled) "حالت آزمایش روشن شد." else "حالت آزمایش خاموش شد و داده‌های آزمایشی پاک شدند.", Toast.LENGTH_LONG).show()
+            buildSettingsUi()
+        }
         addButton("اسکن QR جایزه", "QR جایزهٔ واقعی یا آزمایشی را با دوربین اسکن کن.") {
             startRewardScan()
         }
@@ -279,37 +288,37 @@ class MainActivity : AppCompatActivity() {
     private fun processRewardQr(raw: String) {
         try {
             val payload = JSONObject(raw)
-            if (payload.optInt("v", 0) == 1 && payload.optString("type") == "test") {
-                val testId = payload.optString("id", "")
-                if (!Prefs.consumeTestQrOnce(this, testId)) {
-                    AlertDialog.Builder(this)
-                        .setTitle("این QR آزمایشی قبلاً استفاده شده")
-                        .setMessage("هر QR آزمایشی هم فقط یک‌بار در این گوشی پذیرفته می‌شود. کیف پول تغییری نکرد.")
-                        .setPositiveButton("باشه", null)
-                        .show()
-                    return
-                }
-                val currentWallet = Prefs.walletBalanceMinutes(this)
-                AlertDialog.Builder(this)
-                    .setTitle("سکهٔ آزمایشی دریافت شد")
-                    .setMessage("اسکن QR آزمایشی با موفقیت انجام شد.\nاین فقط یک آزمایش است و کیف پول شارژ نشد.\nموجودی فعلی: " +
-                        currentWallet + " دقیقه")
-                    .setPositiveButton("باشه", null)
-                    .show()
-                return
+            if (payload.optInt("v", 0) != 2 || payload.optString("type") != "reward_batch") {
+                throw IllegalArgumentException("این QR با نسخهٔ جدید برنامه سازگار نیست.")
             }
-            if (payload.optInt("v", 0) != 1) throw IllegalArgumentException("نسخهٔ QR پشتیبانی نمی‌شود.")
+
             val eventId = payload.optString("id", "")
             val date = payload.optString("date", "")
-            val part = payload.optInt("part", 0)
+            val phase = payload.optInt("phase", 0)
             val minutes = payload.optInt("minutes", 0)
+            val testReward = payload.optBoolean("test", false)
             val encodedSignature = payload.optString("sig", "")
+
             if (!eventId.matches(Regex("[a-fA-F0-9]{32}")) ||
                 !date.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) ||
-                part !in 1..2 || minutes !in setOf(15, 30, 45, 60) || encodedSignature.isBlank()
+                phase !in 1..2 || minutes !in 5..300 || minutes % 5 != 0 ||
+                encodedSignature.isBlank()
             ) throw IllegalArgumentException("اطلاعات QR کامل یا معتبر نیست.")
 
-            val canonical = "StudyFlow|1|$eventId|$date|$part|$minutes"
+            if (testReward != Prefs.isTestMode(this)) {
+                throw IllegalArgumentException(
+                    if (testReward) "برای دریافت QR آزمایشی، ابتدا حالت آزمایش گوشی را روشن کن."
+                    else "در حالت آزمایش، QR واقعی پذیرفته نمی‌شود. ابتدا حالت آزمایش را خاموش کن."
+                )
+            }
+
+            val now = java.time.LocalTime.now()
+            val releaseTime = if (phase == 1) java.time.LocalTime.of(14, 0) else java.time.LocalTime.of(22, 0)
+            if (now.isBefore(releaseTime)) {
+                throw IllegalArgumentException("QR بازهٔ ${if (phase == 1) "اول" else "دوم"} فقط از ساعت ${if (phase == 1) "۱۴:۰۰" else "۲۲:۰۰"} قابل ثبت است.")
+            }
+
+            val canonical = "StudyFlow|2|$eventId|$date|$phase|$minutes|${if (testReward) "1" else "0"}"
             val publicBytes = Base64.decode(rewardPublicKey, Base64.DEFAULT)
             val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(publicBytes))
             val verifier = Signature.getInstance("SHA256withRSA")
@@ -317,43 +326,37 @@ class MainActivity : AppCompatActivity() {
             verifier.update(canonical.toByteArray(Charsets.UTF_8))
             val signatureBytes = Base64.decode(encodedSignature, Base64.DEFAULT)
             if (!verifier.verify(signatureBytes)) {
-                throw IllegalArgumentException("امضای QR معتبر نیست؛ این کد از برنامهٔ لپ‌تاپ صادر نشده است.")
+                throw IllegalArgumentException("امضای QR معتبر نیست؛ کد از برنامهٔ لپ‌تاپ صادر نشده است.")
             }
 
-            val saved = Prefs.depositReward(this, eventId, date, part, minutes)
+            val saved = Prefs.depositReward(this, eventId, date, phase, minutes, testReward)
             when {
                 saved.optBoolean("expired") -> {
-                    AlertDialog.Builder(this)
-                        .setTitle("QR منقضی شده")
+                    AlertDialog.Builder(this).setTitle("QR منقضی شده")
                         .setMessage("این جایزه مربوط به روز دیگری است و بعد از نیمه‌شب قابل استفاده نیست.")
-                        .setPositiveButton("باشه", null)
-                        .show()
+                        .setPositiveButton("باشه", null).show()
+                }
+                saved.optBoolean("wrongMode") -> throw IllegalArgumentException("حالت آزمایش گوشی و لپ‌تاپ با هم هماهنگ نیستند.")
+                saved.optBoolean("duplicate") -> {
+                    AlertDialog.Builder(this).setTitle("این QR قبلاً استفاده شده")
+                        .setMessage("این کد قبلاً در همین گوشی ثبت شده و دوباره اعتبار اضافه نمی‌کند. موجودی فعلی: " +
+                            saved.optInt("walletMinutes", 0) + " دقیقه")
+                        .setPositiveButton("باشه", null).show()
                 }
                 !saved.optBoolean("ok") -> throw IllegalArgumentException("ثبت جایزه انجام نشد.")
-                saved.optBoolean("duplicate") -> {
-                    AlertDialog.Builder(this)
-                        .setTitle("این QR قبلاً استفاده شده")
-                        .setMessage("این کد یک‌بار قبلاً در کیف پول ثبت شده است و دوباره اعتباری اضافه نمی‌کند. موجودی فعلی: " +
-                            saved.optInt("walletMinutes", 0) + " دقیقه")
-                        .setPositiveButton("باشه", null)
-                        .show()
-                }
                 else -> {
-                    AlertDialog.Builder(this)
-                        .setTitle("جایزه به کیف پول اضافه شد")
-                        .setMessage("جایزهٔ پارت $part با موفقیت ثبت شد.\nمقدار: $minutes دقیقه\nموجودی کیف پول: " +
+                    val walletName = if (testReward) "کیف پول آزمایشی" else "کیف پول"
+                    AlertDialog.Builder(this).setTitle(if (testReward) "اعتبار آزمایشی دریافت شد" else "اعتبار به کیف پول اضافه شد")
+                        .setMessage("بازهٔ $phase با موفقیت ثبت شد.\nمقدار: $minutes دقیقه\n$walletName: " +
                             saved.optInt("walletMinutes", 0) + " دقیقه")
-                        .setPositiveButton("عالی", null)
-                        .show()
+                        .setPositiveButton("باشه", null).show()
                 }
             }
             refreshStatus()
         } catch (e: Exception) {
-            AlertDialog.Builder(this)
-                .setTitle("QR قابل قبول نیست")
+            AlertDialog.Builder(this).setTitle("QR قابل قبول نیست")
                 .setMessage(e.message ?: "کد خوانده‌شده معتبر نیست.")
-                .setPositiveButton("باشه", null)
-                .show()
+                .setPositiveButton("باشه", null).show()
         }
     }
 
@@ -377,10 +380,10 @@ class MainActivity : AppCompatActivity() {
         val balance = Prefs.walletBalanceMinutes(this)
         val history = Prefs.walletHistory(this)
         val rows = history.take(12).map { item ->
-            val part = item.optInt("part", 0)
+            val part = item.optInt("phase", item.optInt("part", 0))
             val minutes = item.optInt("minutes", 0)
             val date = item.optString("date", "")
-            "پارت " + part + " · " + minutes + " دقیقه · " + date
+            "بازهٔ " + part + " · " + minutes + " دقیقه · " + date
         }
         val message = buildString {
             append("موجودی ذخیره‌شده: " + balance + " دقیقه\n\n")
