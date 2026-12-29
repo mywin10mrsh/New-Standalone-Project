@@ -416,7 +416,8 @@ class MainActivity : AppCompatActivity() {
             .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             .setPrompt("QR جایزهٔ Study Flow را در قاب دوربین قرار بده")
             .setBeepEnabled(false)
-            .setOrientationLocked(false)
+            .setCaptureActivity(RewardQrCaptureActivity::class.java)
+            .setOrientationLocked(true)
         rewardScanner.launch(options)
     }
 
