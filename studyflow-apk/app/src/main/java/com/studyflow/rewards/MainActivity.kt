@@ -148,7 +148,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(12))
         }
         val label = TextView(this).apply {
-            text = if (Prefs.isTestMode(this)) "موجودی کیف پول آزمایشی" else "موجودی کیف پول جایزه"
+            text = if (Prefs.isTestMode(this@MainActivity)) "موجودی کیف پول آزمایشی" else "موجودی کیف پول جایزه"
             textSize = 16f
             setTextColor(0xFF607363.toInt())
             gravity = Gravity.CENTER
@@ -314,7 +314,7 @@ class MainActivity : AppCompatActivity() {
 
             val now = java.time.LocalTime.now()
             val releaseTime = if (phase == 1) java.time.LocalTime.of(14, 0) else java.time.LocalTime.of(22, 0)
-            if (now.isBefore(releaseTime)) {
+            if (!testReward && now.isBefore(releaseTime)) {
                 throw IllegalArgumentException("QR بازهٔ ${if (phase == 1) "اول" else "دوم"} فقط از ساعت ${if (phase == 1) "۱۴:۰۰" else "۲۲:۰۰"} قابل ثبت است.")
             }
 
