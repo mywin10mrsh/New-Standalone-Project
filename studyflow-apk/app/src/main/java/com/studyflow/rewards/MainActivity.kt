@@ -261,6 +261,56 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showChangeSettingsPinDialog() {
+        val currentPin = settingsPinInput("رمز فعلی")
+        val newPin = settingsPinInput("رمز جدید (حداقل ۴ نویسه)")
+        val confirmPin = settingsPinInput("تکرار رمز جدید")
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), 0)
+            addView(currentPin, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(newPin, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(confirmPin, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("تغییر رمز تنظیمات")
+            .setMessage("برای تغییر رمز، ابتدا رمز فعلی را وارد کن؛ سپس رمز جدید را دو بار بنویس.")
+            .setView(fields)
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("تغییر رمز", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val oldValue = currentPin.text?.toString().orEmpty()
+                val newValue = newPin.text?.toString().orEmpty()
+                val confirmation = confirmPin.text?.toString().orEmpty()
+                when {
+                    !Prefs.verifySettingsPin(this, oldValue) ->
+                        Toast.makeText(this, "رمز فعلی اشتباه است.", Toast.LENGTH_LONG).show()
+                    newValue.length < 4 ->
+                        Toast.makeText(this, "رمز جدید باید حداقل ۴ نویسه داشته باشد.", Toast.LENGTH_LONG).show()
+                    newValue.length > 32 ->
+                        Toast.makeText(this, "رمز جدید نباید بیشتر از ۳۲ نویسه باشد.", Toast.LENGTH_LONG).show()
+                    newValue != confirmation ->
+                        Toast.makeText(this, "تکرار رمز جدید یکسان نیست.", Toast.LENGTH_LONG).show()
+                    !Prefs.saveSettingsPin(this, newValue) ->
+                        Toast.makeText(this, "ذخیرهٔ رمز جدید انجام نشد؛ دوباره تلاش کن.", Toast.LENGTH_LONG).show()
+                    else -> {
+                        dialog.dismiss()
+                        Toast.makeText(this, "رمز تنظیمات با موفقیت تغییر کرد.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun buildSettingsUi() {
         showingSettings = true
         root.removeAllViews()
@@ -288,6 +338,9 @@ class MainActivity : AppCompatActivity() {
         header.addView(title, LinearLayout.LayoutParams(0, dp(46), 1f))
         root.addView(header)
 
+        addButton("تغییر رمز تنظیمات", "برای تغییر رمز، ابتدا رمز فعلی را درست وارد کن.") {
+            showChangeSettingsPinDialog()
+        }
         addButton(
             if (Prefs.isTestMode(this)) "خاموش‌کردن حالت آزمایش" else "روشن‌کردن حالت آزمایش",
             "اعتبار آزمایشی در کیف پول جدا ذخیره می‌شود و با خاموش‌کردن این حالت پاک می‌شود."
