@@ -9,9 +9,11 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import java.util.Calendar
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -128,7 +130,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), 0, dp(8), 0)
             setTextColor(0xFF405A46.toInt())
             background = roundedBackground(0xFFE7EBDD.toInt(), 15)
-            setOnClickListener { buildSettingsUi() }
+            setOnClickListener { requestSettingsAccess() }
         }
         header.addView(brand, LinearLayout.LayoutParams(0, dp(52), 1f))
         header.addView(gear, LinearLayout.LayoutParams(dp(54), dp(50)))
@@ -173,7 +175,90 @@ class MainActivity : AppCompatActivity() {
         root.addView(walletCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(40) })
+
+        val scanButton = Button(this).apply {
+            text = "▦ اسکن QR جایزه"
+            isAllCaps = false
+            textSize = 13f
+            minWidth = dp(150)
+            minHeight = dp(42)
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            setTextColor(0xFF466348.toInt())
+            background = roundedBackground(0xFFE7EBDD.toInt(), 14)
+            elevation = dp(1).toFloat()
+            setOnClickListener { startRewardScan() }
+        }
+        root.addView(scanButton, LinearLayout.LayoutParams(dp(166), dp(44)).apply {
+            gravity = Gravity.CENTER
+            topMargin = dp(16)
+        })
         refreshStatus()
+    }
+
+    private fun settingsPinInput(fieldHint: String): EditText = EditText(this).apply {
+        hint = fieldHint
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        setSingleLine(true)
+    }
+
+    private fun requestSettingsAccess() {
+        if (Prefs.hasSettingsPin(this)) showSettingsPinDialog() else showCreateSettingsPinDialog()
+    }
+
+    private fun showCreateSettingsPinDialog() {
+        val firstPin = settingsPinInput("رمز جدید (حداقل ۴ نویسه)")
+        val confirmPin = settingsPinInput("تکرار رمز جدید")
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), 0)
+            addView(firstPin, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            addView(confirmPin, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ساخت رمز تنظیمات")
+            .setMessage("برای محافظت از تنظیمات، یک رمز تعیین کن. دفعه‌های بعد برای ورود به تنظیمات همین رمز لازم است.")
+            .setView(fields)
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("ذخیره رمز", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = firstPin.text?.toString().orEmpty()
+                val confirmation = confirmPin.text?.toString().orEmpty()
+                when {
+                    pin.length < 4 -> Toast.makeText(this, "رمز باید حداقل ۴ نویسه داشته باشد.", Toast.LENGTH_LONG).show()
+                    pin.length > 32 -> Toast.makeText(this, "رمز نباید بیشتر از ۳۲ نویسه باشد.", Toast.LENGTH_LONG).show()
+                    pin != confirmation -> Toast.makeText(this, "دو رمز یکسان نیستند.", Toast.LENGTH_LONG).show()
+                    !Prefs.saveSettingsPin(this, pin) -> Toast.makeText(this, "ذخیرهٔ رمز انجام نشد؛ دوباره تلاش کن.", Toast.LENGTH_LONG).show()
+                    else -> {
+                        dialog.dismiss()
+                        buildSettingsUi()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showSettingsPinDialog() {
+        val pinInput = settingsPinInput("رمز تنظیمات")
+        AlertDialog.Builder(this)
+            .setTitle("ورود به تنظیمات")
+            .setMessage("برای دیدن یا تغییر تنظیمات، رمز را وارد کن.")
+            .setView(pinInput)
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("ورود") { _, _ ->
+                if (Prefs.verifySettingsPin(this, pinInput.text?.toString().orEmpty())) {
+                    buildSettingsUi()
+                } else {
+                    Toast.makeText(this, "رمز تنظیمات اشتباه است.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun buildSettingsUi() {
@@ -211,9 +296,6 @@ class MainActivity : AppCompatActivity() {
             Prefs.setTestMode(this, enabled)
             Toast.makeText(this, if (enabled) "حالت آزمایش روشن شد." else "حالت آزمایش خاموش شد و داده‌های آزمایشی پاک شدند.", Toast.LENGTH_LONG).show()
             buildSettingsUi()
-        }
-        addButton("اسکن QR جایزه", "QR جایزهٔ واقعی یا آزمایشی را با دوربین اسکن کن.") {
-            startRewardScan()
         }
         addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی، اعتبار جایزه را مصرف می‌کنند.") {
             startActivity(Intent(this, AppPickerActivity::class.java))

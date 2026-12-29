@@ -1,6 +1,11 @@
 package com.studyflow.rewards
 
 import android.content.Context
+import android.util.Base64
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -11,10 +16,58 @@ object Prefs {
     private const val KEY_WALLET_EVENTS = "wallet_events"
     private const val KEY_WALLET_HISTORY = "wallet_history"
     private const val KEY_USED_TEST_QR_IDS = "used_test_qr_ids"
+    private const val KEY_SETTINGS_PIN_SALT = "settings_pin_salt"
+    private const val KEY_SETTINGS_PIN_HASH = "settings_pin_hash"
     private const val TEST_PREFIX = "test_"
     private val walletLock = Any()
 
     private fun p(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun hasSettingsPin(context: Context): Boolean {
+        val prefs = p(context)
+        return !prefs.getString(KEY_SETTINGS_PIN_SALT, null).isNullOrBlank() &&
+            !prefs.getString(KEY_SETTINGS_PIN_HASH, null).isNullOrBlank()
+    }
+
+    fun saveSettingsPin(context: Context, pin: String): Boolean = synchronized(walletLock) {
+        if (pin.length !in 4..32) return@synchronized false
+        return@synchronized try {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val hash = deriveSettingsPinHash(pin, salt)
+            p(context).edit()
+                .putString(KEY_SETTINGS_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+                .putString(KEY_SETTINGS_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+                .commit()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun verifySettingsPin(context: Context, pin: String): Boolean = synchronized(walletLock) {
+        if (pin.length !in 4..32) return@synchronized false
+        return@synchronized try {
+            val prefs = p(context)
+            val saltText = prefs.getString(KEY_SETTINGS_PIN_SALT, null) ?: return@synchronized false
+            val hashText = prefs.getString(KEY_SETTINGS_PIN_HASH, null) ?: return@synchronized false
+            val salt = Base64.decode(saltText, Base64.NO_WRAP)
+            val expected = Base64.decode(hashText, Base64.NO_WRAP)
+            val actual = deriveSettingsPinHash(pin, salt)
+            MessageDigest.isEqual(expected, actual)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun deriveSettingsPinHash(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120_000, 256)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
     fun isTestMode(context: Context): Boolean = p(context).getBoolean("test_mode", false)
 
     private fun key(context: Context, realKey: String): String =
