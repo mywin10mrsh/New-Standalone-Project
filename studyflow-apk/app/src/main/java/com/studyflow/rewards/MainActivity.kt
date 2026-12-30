@@ -13,6 +13,8 @@ import android.text.InputType
 import android.view.Gravity
 import java.util.Calendar
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -35,6 +37,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var usedStatus: TextView
+    private lateinit var selectedAppsRow: LinearLayout
     private var showingSettings = false
     private val midnightHandler = Handler(Looper.getMainLooper())
     private val midnightRunnable = Runnable {
@@ -59,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         if (::status.isInitialized) refreshStatus()
         scheduleMidnightRefresh()
         scheduleUsageRefresh()
+        if (::selectedAppsRow.isInitialized && !showingSettings) updateSelectedApps()
     }
 
     override fun onPause() {
@@ -212,6 +216,36 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(40) })
 
+        val selectedAppsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = roundedBackground(0xFFF9F7F1.toInt(), 18)
+        }
+        val selectedAppsTitle = TextView(this).apply {
+            text = "برنامه‌های انتخاب‌شده"
+            textSize = 14f
+            setTextColor(0xFF405A46.toInt())
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(9))
+        }
+        selectedAppsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val selectedAppsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(selectedAppsRow)
+        }
+        selectedAppsPanel.addView(selectedAppsTitle)
+        selectedAppsPanel.addView(selectedAppsScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(94)
+        ))
+        root.addView(selectedAppsPanel, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(14) })
+        updateSelectedApps()
+
         val scanButton = Button(this).apply {
             text = "▦ اسکن QR جایزه"
             isAllCaps = false
@@ -245,6 +279,63 @@ class MainActivity : AppCompatActivity() {
         ).apply { topMargin = dp(12) })
 
         refreshStatus()
+    }
+
+    private fun updateSelectedApps() {
+        if (!::selectedAppsRow.isInitialized) return
+        selectedAppsRow.removeAllViews()
+
+        val apps = Prefs.selectedPackages(this).mapNotNull { packageName ->
+            runCatching {
+                val info = packageManager.getApplicationInfo(packageName, 0)
+                val label = packageManager.getApplicationLabel(info).toString()
+                val icon = packageManager.getApplicationIcon(info)
+                Triple(packageName, label, icon)
+            }.getOrNull()
+        }.sortedBy { it.second.lowercase() }
+
+        if (apps.isEmpty()) {
+            val empty = TextView(this).apply {
+                text = "هنوز برنامه‌ای انتخاب نکرده‌ای"
+                textSize = 12f
+                setTextColor(0xFF7C8278.toInt())
+                gravity = Gravity.CENTER
+            }
+            selectedAppsRow.addView(empty, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(72)
+            ))
+            return
+        }
+
+        apps.forEach { (packageName, label, icon) ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                background = roundedBackground(0xFFE7EBDD.toInt(), 14)
+                contentDescription = label
+            }
+            val appIcon = ImageView(this).apply {
+                setImageDrawable(icon)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = label
+            }
+            val appName = TextView(this).apply {
+                text = label
+                textSize = 11f
+                setTextColor(0xFF405A46.toInt())
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            item.addView(appIcon, LinearLayout.LayoutParams(dp(42), dp(42)))
+            item.addView(appName, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(25)
+            ))
+            selectedAppsRow.addView(item, LinearLayout.LayoutParams(dp(82), dp(82)).apply {
+                marginEnd = dp(8)
+            })
+        }
     }
 
     private fun settingsPinInput(fieldHint: String): EditText = EditText(this).apply {
