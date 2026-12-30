@@ -34,6 +34,7 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
+    private lateinit var usedStatus: TextView
     private var showingSettings = false
     private val midnightHandler = Handler(Looper.getMainLooper())
     private val midnightRunnable = Runnable {
@@ -57,11 +58,39 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (::status.isInitialized) refreshStatus()
         scheduleMidnightRefresh()
+        scheduleUsageRefresh()
     }
 
     override fun onPause() {
         midnightHandler.removeCallbacks(midnightRunnable)
+        midnightHandler.removeCallbacks(usageRefreshRunnable)
         super.onPause()
+    }
+
+    private val usageRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (::status.isInitialized && !showingSettings) refreshStatus()
+            midnightHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    private fun scheduleUsageRefresh() {
+        midnightHandler.removeCallbacks(usageRefreshRunnable)
+        midnightHandler.post(usageRefreshRunnable)
+    }
+
+    private fun formatUsedDuration(ms: Long): String {
+        val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return if (hours > 0L) {
+            "${persianDigits(hours.toString())} ساعت و ${persianDigits(minutes.toString())} دقیقه"
+        } else if (minutes > 0L) {
+            "${persianDigits(minutes.toString())} دقیقه و ${persianDigits(seconds.toString())} ثانیه"
+        } else {
+            "${persianDigits(seconds.toString())} ثانیه"
+        }
     }
 
     private fun scheduleMidnightRefresh() {
@@ -171,6 +200,13 @@ class MainActivity : AppCompatActivity() {
         walletCard.addView(walletIcon)
         walletCard.addView(label)
         walletCard.addView(status)
+        usedStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(0xFF607363.toInt())
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(10))
+        }
+        walletCard.addView(usedStatus)
         walletCard.addView(hint)
         root.addView(walletCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
@@ -567,6 +603,9 @@ class MainActivity : AppCompatActivity() {
     private fun refreshStatus() {
         val wallet = Prefs.walletBalanceMinutes(this)
         status.text = persianDigits(wallet.toString()) + " دقیقه"
+        if (::usedStatus.isInitialized) {
+            usedStatus.text = "مدت استفاده از برنامه‌های انتخابی: " + formatUsedDuration(Prefs.activeUsedMillis(this))
+        }
     }
 
     private fun showWallet() {
