@@ -19,6 +19,7 @@ object Prefs {
     private const val KEY_USED_TEST_QR_IDS = "used_test_qr_ids"
     private const val KEY_SETTINGS_PIN_SALT = "settings_pin_salt"
     private const val KEY_SETTINGS_PIN_HASH = "settings_pin_hash"
+    private const val KEY_VISIBLE_SELECTED_PACKAGE = "visible_selected_package"
     private const val TEST_PREFIX = "test_"
     private val walletLock = Any()
 
@@ -109,7 +110,17 @@ object Prefs {
     }
 
     fun monitoring(context: Context): Boolean = p(context).getBoolean("monitoring", false)
-    fun setMonitoring(context: Context, value: Boolean) { p(context).edit().putBoolean("monitoring", value).apply() }
+    fun setMonitoring(context: Context, value: Boolean) {
+        p(context).edit().putBoolean("monitoring", value).apply()
+        if (!value) setVisibleSelectedPackage(context, null)
+    }
+
+    fun setVisibleSelectedPackage(context: Context, packageName: String?) {
+        p(context).edit().putString(KEY_VISIBLE_SELECTED_PACKAGE, packageName).apply()
+    }
+
+    fun visibleSelectedPackage(context: Context): String? =
+        p(context).getString(KEY_VISIBLE_SELECTED_PACKAGE, null)
 
     private fun ensureDay(context: Context) {
         val prefs = p(context)
