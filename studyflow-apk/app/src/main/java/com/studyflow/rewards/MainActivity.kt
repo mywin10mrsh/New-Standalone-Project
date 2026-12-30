@@ -2,6 +2,7 @@ package com.studyflow.rewards
 
 import android.app.AppOpsManager
 import android.content.Context
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -507,6 +508,13 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
             }
         }
+        addButton("فعال‌کردن تشخیص پنجره‌های شناور", "برای شناسایی پنجرهٔ شناور و تصویرِ در تصویر برنامه‌های انتخابی.") {
+            if (hasFloatingWindowDetectionAccess()) {
+                Toast.makeText(this, "تشخیص پنجره‌های شناور فعال است.", Toast.LENGTH_SHORT).show()
+            } else {
+                requestFloatingWindowDetectionAccess()
+            }
+        }
         addButton("فعال‌کردن پایش برنامه‌ها", "زمان جایزه فقط وقتی برنامهٔ انتخابی باز و صفحه روشن است مصرف می‌شود.") {
             startMonitoring()
         }
@@ -563,6 +571,11 @@ class MainActivity : AppCompatActivity() {
 
         if (Prefs.selectedPackages(this).isEmpty()) {
             Toast.makeText(this, "ابتدا برنامه‌های جایزه را در تنظیمات انتخاب کن.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        if (!hasFloatingWindowDetectionAccess()) {
+            requestFloatingWindowDetectionAccess()
             return
         }
 
@@ -680,6 +693,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun hasFloatingWindowDetectionAccess(): Boolean {
+        val expected = ComponentName(this, SelectedAppsAccessibilityService::class.java).flattenToString()
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        return enabled.split(':').any { entry ->
+            ComponentName.unflattenFromString(entry)?.flattenToString() == expected
+        }
+    }
+
+    private fun requestFloatingWindowDetectionAccess() {
+        AlertDialog.Builder(this)
+            .setTitle("فعال‌کردن تشخیص پنجرهٔ شناور")
+            .setMessage("برای شناسایی پنجرهٔ شناور برنامه‌های انتخاب‌شده، دسترسی «Study Flow – تشخیص پنجره‌های برنامه» را در صفحهٔ دسترس‌پذیری اندروید روشن کن. برنامه فقط نام برنامهٔ پنجرهٔ قابل‌مشاهده را بررسی می‌کند.")
+            .setNegativeButton("بعداً", null)
+            .setPositiveButton("رفتن به تنظیمات") { _, _ ->
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            .show()
+    }
+
     @Suppress("DEPRECATION")
     private fun hasUsageAccess(): Boolean {
         val appOps = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
@@ -731,6 +766,10 @@ class MainActivity : AppCompatActivity() {
     private fun startMonitoring() {
         if (Prefs.selectedPackages(this).isEmpty()) {
             Toast.makeText(this, "اول برنامه‌های مجاز را انتخاب کن.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!hasFloatingWindowDetectionAccess()) {
+            requestFloatingWindowDetectionAccess()
             return
         }
         if (!hasUsageAccess()) {
