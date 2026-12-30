@@ -94,7 +94,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "بیدارباش روزانه، ۳۰ دقیقه پیش از طلوع آفتاب"
+            text = "بیدارباش روزانه، یک ساعت پیش از طلوع آفتاب"
             textSize = 15f
             setTextColor(android.graphics.Color.rgb(92, 102, 111))
             gravity = Gravity.CENTER
@@ -820,7 +820,7 @@ class MainActivity : Activity() {
         val today = LocalDate.now(zone)
         var date = today
         var sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
-        var trigger = sunrise?.minusMinutes(30)
+        var trigger = sunrise?.minusMinutes(60)
         if (trigger == null) {
             timeView.text = "طلوع در این موقعیت با این تاریخ محاسبه‌پذیر نیست."
             renderUpcomingSunrises(point)
@@ -829,7 +829,7 @@ class MainActivity : Activity() {
         if (!trigger.toInstant().isAfter(now)) {
             date = today.plusDays(1)
             sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
-            trigger = sunrise?.minusMinutes(30)
+            trigger = sunrise?.minusMinutes(60)
         }
         if (sunrise == null || trigger == null) {
             timeView.text = "زمان طلوع برای روز بعد قابل محاسبه نیست."
@@ -838,7 +838,7 @@ class MainActivity : Activity() {
         }
         val format = DateTimeFormatter.ofPattern("HH:mm")
         timeView.text = "طلوع آفتاب: ${sunrise.format(format)}\n" +
-            "زمان آلارم: ${trigger.format(format)}  (۳۰ دقیقه قبل)"
+            "زمان آلارم: ${trigger.format(format)}  (یک ساعت قبل)"
         renderUpcomingSunrises(point)
     }
 
@@ -869,7 +869,7 @@ class MainActivity : Activity() {
             val sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
             val dateText = formatPersianDate(date)
             val sunriseText = sunrise?.format(timeFormat) ?: "—"
-            val alarmText = sunrise?.minusMinutes(30)?.format(timeFormat) ?: "—"
+            val alarmText = sunrise?.minusMinutes(60)?.format(timeFormat) ?: "—"
             addScheduleRow(dateText, sunriseText, alarmText, header = false)
         }
     }

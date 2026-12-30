@@ -30,7 +30,7 @@ object AlarmScheduler {
         val trigger = sequenceOf(today, today.plusDays(1), today.plusDays(2))
             .mapNotNull { date ->
                 SunriseCalculator.sunrise(date, latitude, longitude, zone)
-                    ?.minusMinutes(30)
+                    ?.minusMinutes(60)
                     ?.toInstant()
             }
             .firstOrNull { it.isAfter(now) }
