@@ -192,6 +192,22 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             topMargin = dp(16)
         })
+
+        val useCreditButton = Button(this).apply {
+            text = "▶ استفاده از اعتبار گوشی"
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(50)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setTextColor(0xFFFFFFFF.toInt())
+            background = roundedBackground(0xFF638B67.toInt(), 15)
+            elevation = dp(1).toFloat()
+            setOnClickListener { usePhoneCredit() }
+        }
+        root.addView(useCreditButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+        ).apply { topMargin = dp(12) })
+
         refreshStatus()
     }
 
@@ -409,6 +425,47 @@ class MainActivity : AppCompatActivity() {
         group.addView(button)
         group.addView(desc)
         root.addView(group)
+    }
+
+    private fun usePhoneCredit() {
+        val balance = Prefs.walletBalanceMinutes(this)
+        if (balance <= 0) {
+            Toast.makeText(this, "اعتبار قابل استفاده‌ای در کیف پول امروز نداری.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        if (Prefs.selectedPackages(this).isEmpty()) {
+            Toast.makeText(this, "ابتدا برنامه‌های جایزه را در تنظیمات انتخاب کن.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // Do not move wallet credit into the active timer until all required permissions are ready.
+        if (!hasUsageAccess()) {
+            Toast.makeText(this, "برای استفاده از اعتبار، ابتدا دسترسی برنامه‌های در حال اجرا را فعال کن.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "برای قفل‌شدن برنامه‌ها پس از پایان اعتبار، اجازهٔ نمایش روی برنامه‌ها را فعال کن.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+
+        val activated = Prefs.activateWallet(this)
+        if (activated <= 0) {
+            Toast.makeText(this, "اعتبار کیف پول فعال نشد؛ موجودی را دوباره بررسی کن.", Toast.LENGTH_LONG).show()
+            refreshStatus()
+            return
+        }
+
+        Prefs.setMonitoring(this, true)
+        ContextCompat.startForegroundService(this, Intent(this, AppWatcherService::class.java))
+        refreshStatus()
+        Toast.makeText(
+            this,
+            persianDigits(activated.toString()) + " دقیقه اعتبار فعال شد؛ برنامه‌های انتخابی تا پایان زمان باز می‌مانند.",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun startRewardScan() {
