@@ -882,7 +882,7 @@ class MainActivity : Activity() {
         }
         val format = DateTimeFormatter.ofPattern("HH:mm")
         val advanceLabel = if (advanceMinutes == 60) "یک ساعت قبل" else "نیم ساعت قبل"
-        timeView.text = "طلوع آفتاب: ${sunrise.format(format)}\\n" +
+        timeView.text = "طلوع آفتاب: ${sunrise.format(format)}\n" +
             "زمان آلارم: ${trigger.format(format)}  ($advanceLabel)"
         renderUpcomingSunrises(point)
     }
