@@ -17,6 +17,9 @@ object AppPrefs {
     const val SOUND_URI = "sound_uri"
     private const val ALARMS_ENABLED = "alarms_enabled"
     private const val TEST_ARMED = "test_armed"
+    private const val ALARM_ADVANCE_MINUTES = "alarm_advance_minutes"
+    const val DEFAULT_ALARM_ADVANCE_MINUTES = 60
+    val ALARM_ADVANCE_OPTIONS = intArrayOf(30, 60)
 
     fun saveHomeLocation(
         context: Context,
@@ -103,6 +106,19 @@ object AppPrefs {
     fun isTravelMode(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(TRAVEL_MODE, false)
+
+    fun alarmAdvanceMinutes(context: Context): Int {
+        val value = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getInt(ALARM_ADVANCE_MINUTES, DEFAULT_ALARM_ADVANCE_MINUTES)
+        return if (value in ALARM_ADVANCE_OPTIONS) value else DEFAULT_ALARM_ADVANCE_MINUTES
+    }
+
+    fun setAlarmAdvanceMinutes(context: Context, minutes: Int) {
+        if (minutes !in ALARM_ADVANCE_OPTIONS) return
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putInt(ALARM_ADVANCE_MINUTES, minutes)
+            .apply()
+    }
 
     fun areAlarmsEnabled(context: Context): Boolean =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)

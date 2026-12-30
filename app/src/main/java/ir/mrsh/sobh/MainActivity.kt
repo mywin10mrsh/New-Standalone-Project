@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var timeView: TextView
     private lateinit var upcomingTable: LinearLayout
     private lateinit var alarmStatusButton: Button
+    private lateinit var wakeTimeButton: Button
     private lateinit var locationModeButton: Button
     private lateinit var fullScreenPermissionButton: Button
     private lateinit var autoStartSettingsButton: Button
@@ -62,6 +63,7 @@ class MainActivity : Activity() {
         refreshSavedLocation()
         refreshTimes()
         updateAlarmStatusButton()
+        updateWakeTimeButton()
         updateLocationModeButton()
         updateFullScreenPermissionButton()
     }
@@ -71,6 +73,7 @@ class MainActivity : Activity() {
         refreshSavedLocation()
         refreshTimes()
         updateAlarmStatusButton()
+        updateWakeTimeButton()
         updateLocationModeButton()
         updateFullScreenPermissionButton()
     }
@@ -94,7 +97,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val subtitle = TextView(this).apply {
-            text = "بیدارباش روزانه، یک ساعت پیش از طلوع آفتاب"
+            text = "بیدارباش روزانه، با زمان انتخابی پیش از طلوع آفتاب"
             textSize = 15f
             setTextColor(android.graphics.Color.rgb(92, 102, 111))
             gravity = Gravity.CENTER
@@ -154,6 +157,7 @@ class MainActivity : Activity() {
             else fetchLocation()
         }
         val soundButton = makeButton("انتخاب صدای آلارم از گوشی") { chooseAlarmSound() }
+        wakeTimeButton = makeButton("زمان بیدارباش") { showWakeTimeDialog() }
         alarmStatusButton = makeButton("وضعیت برنامه", primary = true) {
             if (AppPrefs.areAlarmsEnabled(this)) deactivateAlarm() else activateAlarm()
             updateAlarmStatusButton()
@@ -201,6 +205,7 @@ class MainActivity : Activity() {
         root.addView(sunriseScheduleCard, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(18) })
+        root.addView(wakeTimeButton, buttonParams())
         root.addView(manualHomeButton, buttonParams())
         root.addView(locationModeButton, buttonParams())
         root.addView(soundButton, buttonParams())
@@ -230,6 +235,44 @@ class MainActivity : Activity() {
             )
             setOnClickListener { action() }
         }
+    }
+
+    private fun updateWakeTimeButton() {
+        if (!::wakeTimeButton.isInitialized) return
+        val minutes = AppPrefs.alarmAdvanceMinutes(this)
+        wakeTimeButton.text = if (minutes == 60) {
+            "زمان بیدارباش: یک ساعت قبل از طلوع"
+        } else {
+            "زمان بیدارباش: نیم ساعت قبل از طلوع"
+        }
+    }
+
+    private fun showWakeTimeDialog() {
+        val options = arrayOf("نیم ساعت قبل از طلوع", "یک ساعت قبل از طلوع")
+        val values = intArrayOf(30, 60)
+        val selected = values.indexOf(AppPrefs.alarmAdvanceMinutes(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("زمان بیدارباش")
+            .setSingleChoiceItems(options, selected) { dialog, which ->
+                val minutes = values[which]
+                AppPrefs.setAlarmAdvanceMinutes(this, minutes)
+                updateWakeTimeButton()
+                refreshTimes()
+                if (AppPrefs.areAlarmsEnabled(this)) {
+                    val point = AppPrefs.location(this)
+                    val trigger = point?.let { AlarmScheduler.scheduleNext(this, it.first, it.second) }
+                    statusView.text = if (trigger != null) {
+                        "زمان بیدارباش تغییر کرد. آلارم بعدی: ${AlarmScheduler.formatTrigger(trigger)}"
+                    } else {
+                        "زمان انتخابی ذخیره شد، اما زمان‌بندی آلارم بعدی انجام نشد؛ دسترسی آلارم دقیق را بررسی کن."
+                    }
+                } else {
+                    statusView.text = "زمان بیدارباش ذخیره شد؛ با فعال‌کردن برنامه اعمال می‌شود."
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton("انصراف", null)
+            .show()
     }
 
     private fun updateAlarmStatusButton() {
@@ -820,7 +863,8 @@ class MainActivity : Activity() {
         val today = LocalDate.now(zone)
         var date = today
         var sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
-        var trigger = sunrise?.minusMinutes(60)
+        val advanceMinutes = AppPrefs.alarmAdvanceMinutes(this)
+        var trigger = sunrise?.minusMinutes(advanceMinutes.toLong())
         if (trigger == null) {
             timeView.text = "طلوع در این موقعیت با این تاریخ محاسبه‌پذیر نیست."
             renderUpcomingSunrises(point)
@@ -829,7 +873,7 @@ class MainActivity : Activity() {
         if (!trigger.toInstant().isAfter(now)) {
             date = today.plusDays(1)
             sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
-            trigger = sunrise?.minusMinutes(60)
+            trigger = sunrise?.minusMinutes(advanceMinutes.toLong())
         }
         if (sunrise == null || trigger == null) {
             timeView.text = "زمان طلوع برای روز بعد قابل محاسبه نیست."
@@ -837,8 +881,9 @@ class MainActivity : Activity() {
             return
         }
         val format = DateTimeFormatter.ofPattern("HH:mm")
-        timeView.text = "طلوع آفتاب: ${sunrise.format(format)}\n" +
-            "زمان آلارم: ${trigger.format(format)}  (یک ساعت قبل)"
+        val advanceLabel = if (advanceMinutes == 60) "یک ساعت قبل" else "نیم ساعت قبل"
+        timeView.text = "طلوع آفتاب: ${sunrise.format(format)}\\n" +
+            "زمان آلارم: ${trigger.format(format)}  ($advanceLabel)"
         renderUpcomingSunrises(point)
     }
 
@@ -869,7 +914,8 @@ class MainActivity : Activity() {
             val sunrise = SunriseCalculator.sunrise(date, point.first, point.second, zone)
             val dateText = formatPersianDate(date)
             val sunriseText = sunrise?.format(timeFormat) ?: "—"
-            val alarmText = sunrise?.minusMinutes(60)?.format(timeFormat) ?: "—"
+            val advanceMinutes = AppPrefs.alarmAdvanceMinutes(this)
+            val alarmText = sunrise?.minusMinutes(advanceMinutes.toLong())?.format(timeFormat) ?: "—"
             addScheduleRow(dateText, sunriseText, alarmText, header = false)
         }
     }
