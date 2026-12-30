@@ -62,14 +62,18 @@ class AppWatcherService : Service() {
         val now = System.currentTimeMillis()
         val current = foregroundPackage()
         val selected = Prefs.selectedPackages(this)
-        val isTarget = current != null && selected.contains(current) && current != packageName
+        // The accessibility detector reports visible app windows, including PiP/floating windows.
+        val visibleSelected = Prefs.visibleSelectedPackage(this)
+        val targetPackage = visibleSelected?.takeIf { selected.contains(it) && it != packageName }
+            ?: current?.takeIf { selected.contains(it) && it != packageName }
+        val isTarget = targetPackage != null
         val screenOn = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
 
         if (isTarget && screenOn) {
             val elapsed = (now - lastTick).coerceIn(0L, 1600L)
             val remaining = Prefs.remaining(this)
             if (remaining > 0L) Prefs.setRemaining(this, (remaining - elapsed).coerceAtLeast(0L))
-            if (Prefs.remaining(this) <= 0L) showOverlay(current!!) else removeOverlay()
+            if (Prefs.remaining(this) <= 0L) showOverlay(targetPackage!!) else removeOverlay()
         } else {
             removeOverlay()
         }
