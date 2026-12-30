@@ -15,6 +15,7 @@ object Prefs {
     private const val KEY_WALLET_DAY = "wallet_day"
     private const val KEY_WALLET_EVENTS = "wallet_events"
     private const val KEY_WALLET_HISTORY = "wallet_history"
+    private const val KEY_ACTIVE_TOTAL_MS = "active_total_ms"
     private const val KEY_USED_TEST_QR_IDS = "used_test_qr_ids"
     private const val KEY_SETTINGS_PIN_SALT = "settings_pin_salt"
     private const val KEY_SETTINGS_PIN_HASH = "settings_pin_hash"
@@ -83,6 +84,7 @@ object Prefs {
             .remove(TEST_PREFIX + "reward_day")
             .remove(TEST_PREFIX + "remaining_ms")
             .remove(TEST_PREFIX + "last_tick")
+            .remove(TEST_PREFIX + KEY_ACTIVE_TOTAL_MS)
             .remove(TEST_PREFIX + KEY_USED_TEST_QR_IDS)
             .commit()
     }
@@ -124,6 +126,7 @@ object Prefs {
             edit.putString(rewardDayKey, today)
                 .putLong(remainingKey, 0L)
                 .putLong(lastTickKey, 0L)
+                .putLong(key(context, KEY_ACTIVE_TOTAL_MS), 0L)
             changed = true
         }
 
@@ -153,6 +156,14 @@ object Prefs {
     fun walletBalanceMinutes(context: Context): Int {
         ensureDay(context)
         return p(context).getInt(key(context, KEY_WALLET_MINUTES), 0).coerceAtLeast(0)
+    }
+
+    fun activeUsedMillis(context: Context): Long {
+        ensureDay(context)
+        val prefs = p(context)
+        val total = prefs.getLong(key(context, KEY_ACTIVE_TOTAL_MS), 0L).coerceAtLeast(0L)
+        val left = remaining(context)
+        return (total - left).coerceAtLeast(0L)
     }
 
     fun consumeTestQrOnce(context: Context, eventId: String): Boolean = synchronized(walletLock) {
@@ -257,8 +268,11 @@ object Prefs {
         val wallet = prefs.getInt(walletKey, 0).coerceAtLeast(0)
         if (wallet <= 0) return@synchronized 0
         val active = prefs.getLong(remainingKey, 0L).coerceAtLeast(0L)
+        val activeTotalKey = key(context, KEY_ACTIVE_TOTAL_MS)
+        val activeTotal = prefs.getLong(activeTotalKey, 0L).coerceAtLeast(0L)
         prefs.edit()
             .putLong(remainingKey, active + wallet * 60_000L)
+            .putLong(activeTotalKey, activeTotal + wallet * 60_000L)
             .putInt(walletKey, 0)
             .commit()
         wallet
