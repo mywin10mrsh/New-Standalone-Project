@@ -1,6 +1,7 @@
 package ir.mrsh.sobh
 
 import android.content.Context
+import java.time.LocalDate
 
 object AppPrefs {
     const val FILE = "sobh_alarm_settings"
@@ -17,9 +18,6 @@ object AppPrefs {
     const val SOUND_URI = "sound_uri"
     private const val ALARMS_ENABLED = "alarms_enabled"
     private const val TEST_ARMED = "test_armed"
-    private const val ALARM_ADVANCE_MINUTES = "alarm_advance_minutes"
-    const val DEFAULT_ALARM_ADVANCE_MINUTES = 60
-    val ALARM_ADVANCE_OPTIONS = intArrayOf(30, 60)
 
     fun saveHomeLocation(
         context: Context,
@@ -107,17 +105,49 @@ object AppPrefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(TRAVEL_MODE, false)
 
-    fun alarmAdvanceMinutes(context: Context): Int {
-        val value = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-            .getInt(ALARM_ADVANCE_MINUTES, DEFAULT_ALARM_ADVANCE_MINUTES)
-        return if (value in ALARM_ADVANCE_OPTIONS) value else DEFAULT_ALARM_ADVANCE_MINUTES
+    /**
+     * Dey, Bahman and Esfand: 60 minutes; every other Solar Hijri month: 30 minutes.
+     */
+    fun alarmAdvanceMinutes(date: LocalDate): Int {
+        val jalaliMonth = gregorianToJalali(
+            date.year, date.monthValue, date.dayOfMonth
+        ).second
+        return if (jalaliMonth in 10..12) 60 else 30
     }
 
-    fun setAlarmAdvanceMinutes(context: Context, minutes: Int) {
-        if (minutes !in ALARM_ADVANCE_OPTIONS) return
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putInt(ALARM_ADVANCE_MINUTES, minutes)
-            .apply()
+    private fun gregorianToJalali(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
+        val monthOffsets = intArrayOf(
+            0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334
+        )
+        val adjustedYear = if (gm > 2) gy + 1 else gy
+        var days = 355666L +
+            365L * gy +
+            (adjustedYear + 3L) / 4L -
+            (adjustedYear + 99L) / 100L +
+            (adjustedYear + 399L) / 400L +
+            gd +
+            monthOffsets[gm - 1]
+
+        var jy = -1595L + 33L * (days / 12053L)
+        days %= 12053L
+        jy += 4L * (days / 1461L)
+        days %= 1461L
+
+        if (days > 365L) {
+            jy += (days - 1L) / 365L
+            days = (days - 1L) % 365L
+        }
+
+        val jm: Int
+        val jd: Int
+        if (days < 186L) {
+            jm = 1 + (days / 31L).toInt()
+            jd = 1 + (days % 31L).toInt()
+        } else {
+            jm = 7 + ((days - 186L) / 30L).toInt()
+            jd = 1 + ((days - 186L) % 30L).toInt()
+        }
+        return Triple(jy.toInt(), jm, jd)
     }
 
     fun areAlarmsEnabled(context: Context): Boolean =
