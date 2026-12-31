@@ -76,8 +76,7 @@ class AppWatcherService : Service() {
                 MorningRewardStore.hasActiveAccess(this, target) &&
                     MorningRewardStore.consumeAccess(this, target, elapsed) -> removeOverlay()
                 Prefs.remaining(this) > 0L &&
-                    (Prefs.selectedPackages(this).contains(target) ||
-                        MorningRewardStore.isMappedMorningPackage(this, target)) -> {
+                    Prefs.selectedPackages(this).contains(target) -> {
                     val remaining = Prefs.remaining(this)
                     if (remaining > 0L) Prefs.setRemaining(this, (remaining - elapsed).coerceAtLeast(0L))
                     if (Prefs.remaining(this) <= 0L) showOverlay(target) else removeOverlay()
