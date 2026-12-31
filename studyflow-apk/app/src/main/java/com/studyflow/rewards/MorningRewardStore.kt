@@ -38,7 +38,7 @@ object MorningRewardStore {
 
     fun isRealSpinTime(): Boolean {
         val now = LocalTime.now()
-        return !now.isBefore(LocalTime.of(4, 0)) && now.isBefore(LocalTime.of(7, 15))
+        return !now.isBefore(LocalTime.of(4, 0)) && !now.isAfter(LocalTime.of(7, 15))
     }
 
     fun isMorningCodeWindow(): Boolean = LocalTime.now().isBefore(LocalTime.of(8, 0))
