@@ -83,7 +83,7 @@ class MorningRewardsActivity : Activity() {
             textSize = 13f
             minHeight = dp(46)
             setTextColor(0xFF405A46.toInt())
-            background = rounded(0xFFE7EBDD, 14)
+            background = rounded(0xFFE7EBDD.toInt(), 14)
             setOnClickListener {
                 startActivity(Intent(this@MorningRewardsActivity, MorningRewardSettingsActivity::class.java))
             }
@@ -96,7 +96,7 @@ class MorningRewardsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(18), dp(12), dp(18))
-            background = rounded(0xFFE7EBDD, 24)
+            background = rounded(0xFFE7EBDD.toInt(), 24)
             elevation = dp(2).toFloat()
         }
         wheel = MorningWheelView(this)
@@ -117,7 +117,7 @@ class MorningRewardsActivity : Activity() {
             textSize = 15f
             minHeight = dp(54)
             setTextColor(0xFFFFFFFF.toInt())
-            background = rounded(0xFF638B67, 16)
+            background = rounded(0xFF638B67.toInt(), 16)
             setOnClickListener { spin(test = false) }
         }
         wheelCard.addView(result)
@@ -129,7 +129,7 @@ class MorningRewardsActivity : Activity() {
         realCodePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(0xFFF9F7F1, 18)
+            background = rounded(0xFFF9F7F1.toInt(), 18)
         }
         realCodeView = TextView(this).apply {
             text = "بعد از برنده‌شدن جایزهٔ برنامه‌ای، کد یک‌بارمصرف اینجا نمایش داده می‌شود."
@@ -175,7 +175,7 @@ class MorningRewardsActivity : Activity() {
             textSize = 14f
             minHeight = dp(54)
             setTextColor(0xFF4E3C1A.toInt())
-            background = rounded(0xFFF2D28A, 16)
+            background = rounded(0xFFF2D28A.toInt(), 16)
             setOnClickListener { spin(test = true) }
         }
         root.addView(testHeader)
@@ -186,7 +186,7 @@ class MorningRewardsActivity : Activity() {
         testCodePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(0xFFFFF8E8, 18)
+            background = rounded(0xFFFFF8E8.toInt(), 18)
             visibility = View.GONE
         }
         testCodeView = TextView(this).apply {
