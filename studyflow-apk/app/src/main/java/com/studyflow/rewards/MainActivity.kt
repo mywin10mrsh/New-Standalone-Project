@@ -514,6 +514,9 @@ class MainActivity : AppCompatActivity() {
         addButton("انتخاب برنامه‌های جایزه", "فقط برنامه‌هایی که اینجا انتخاب می‌کنی، اعتبار جایزه را مصرف می‌کنند.") {
             startActivity(Intent(this, AppPickerActivity::class.java))
         }
+        addButton("تنظیم برنامه‌های جایزه صبحگاهی", "قبل از چرخاندن گردونه، برنامهٔ مربوط به هر جایزهٔ صبحگاهی را انتخاب کن.") {
+            startActivity(Intent(this, MorningRewardSettingsActivity::class.java))
+        }
         addButton("نمایش کیف پول و تاریخچه", "موجودی فعلی و جایزه‌های ثبت‌شده را ببین یا اعتبار امروز را فعال کن.") {
             showWallet()
         }
