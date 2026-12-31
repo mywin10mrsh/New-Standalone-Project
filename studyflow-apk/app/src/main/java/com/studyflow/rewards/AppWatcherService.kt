@@ -171,7 +171,7 @@ class AppWatcherService : Service() {
                 setPadding(20, 12, 20, 12)
             }
             val redeem = Button(this).apply {
-                text = "تأیید کد و بازکردن برنامه"
+                text = "بررسی کد جایزه"
                 isAllCaps = false
                 setOnClickListener {
                     val saved = MorningRewardStore.redeemCode(
@@ -182,18 +182,13 @@ class AppWatcherService : Service() {
                     )
                     if (saved.optBoolean("ok")) {
                         val testCode = saved.optBoolean("test")
-                        val appName = runCatching {
-                            packageManager.getApplicationLabel(
-                                packageManager.getApplicationInfo(targetPackage, 0)
-                            ).toString()
-                        }.getOrDefault("برنامه")
                         android.widget.Toast.makeText(
                             this@AppWatcherService,
-                            if (testCode) "کد آزمایشی تأیید شد؛ $appName برای ۲۰ دقیقه باز شد."
-                            else "کد صبحگاهی تأیید شد؛ $appName برای ۲۰ دقیقه باز شد.",
+                            if (testCode) "کد آزمایشی دریافت و تأیید شد؛ هیچ برنامه‌ای باز نشد."
+                            else "کد صبحگاهی تأیید شد؛ برنامه برای ۲۰ دقیقه باز شد.",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
-                        removeOverlay()
+                        if (!testCode) removeOverlay()
                     } else {
                         android.widget.Toast.makeText(
                             this@AppWatcherService,
