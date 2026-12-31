@@ -77,7 +77,7 @@ class MorningRewardSettingsActivity : Activity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
-                background = rounded(0xFFE7EBDD, 16)
+                background = rounded(0xFFE7EBDD.toInt(), 16)
             }
             val label = TextView(this).apply {
                 text = reward.title
@@ -95,7 +95,7 @@ class MorningRewardSettingsActivity : Activity() {
                 text = "انتخاب برنامه"
                 isAllCaps = false
                 setTextColor(0xFFFFFFFF.toInt())
-                background = rounded(0xFF638B67, 13)
+                background = rounded(0xFF638B67.toInt(), 13)
                 setOnClickListener { chooseApp(reward.id, reward.title) }
             }
             card.addView(label)
@@ -119,7 +119,7 @@ class MorningRewardSettingsActivity : Activity() {
             isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt())
             minHeight = dp(52)
-            background = rounded(0xFF638B67, 15)
+            background = rounded(0xFF638B67.toInt(), 15)
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
