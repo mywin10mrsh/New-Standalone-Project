@@ -11,8 +11,8 @@ android {
         applicationId = "ir.mrsh.sobh"
         minSdk = 28
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.4.8"
+        versionCode = 17
+        versionName = "1.7.0"
     }
 
     compileOptions {
