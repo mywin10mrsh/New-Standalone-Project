@@ -26,8 +26,7 @@ class MorningRewardSettingsActivity : Activity() {
         MorningRewardStore.Reward("youtube", "یوتیوب · ۲۰ دقیقه", true),
         MorningRewardStore.Reward("game", "بازی · ۲۰ دقیقه", true),
         MorningRewardStore.Reward("drawing", "نقاشی در گوشی · ۲۰ دقیقه", true),
-        MorningRewardStore.Reward("traditional_music", "موسیقی سنتی · ۲۰ دقیقه", true),
-        MorningRewardStore.Reward("audiobook", "کتاب صوتی · ۲۰ دقیقه", true)
+        MorningRewardStore.Reward("traditional_music", "موسیقی سنتی · ۲۰ دقیقه", true)
     )
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
