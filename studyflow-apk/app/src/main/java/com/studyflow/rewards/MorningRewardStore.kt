@@ -199,21 +199,31 @@ object MorningRewardStore {
                 .put("error", "این کد برای برنامهٔ دیگری صادر شده است.")
         }
 
-        val accessKey = if (test) KEY_TEST_ACCESS else KEY_LIVE_ACCESS
-        val access = runCatching { JSONObject(prefs(context).getString(accessKey, "{}") ?: "{}") }.getOrElse { JSONObject() }
+        // Test codes are validation-only: consume them and report success without granting app access.
+        if (test) {
+            record.put("used", true).put("usedAt", now)
+            map.put(code, record)
+            prefs(context).edit().putString(KEY_CODES, map.toString()).commit()
+            return@synchronized JSONObject()
+                .put("ok", true)
+                .put("test", true)
+                .put("packageName", packageName)
+                .put("received", true)
+        }
+
+        val access = runCatching { JSONObject(prefs(context).getString(KEY_LIVE_ACCESS, "{}") ?: "{}") }.getOrElse { JSONObject() }
         val existing = access.optJSONObject(packageName) ?: JSONObject().put("remainingMs", 0L).put("expiresAt", 0L)
         val oldExpiry = existing.optLong("expiresAt", 0L)
-        val codeExpiry = if (test) now + 2L * 60L * 60L * 1000L else record.optLong("expiresAt")
         existing.put("remainingMs", existing.optLong("remainingMs", 0L) + 20L * 60L * 1000L)
-            .put("expiresAt", maxOf(oldExpiry, codeExpiry))
+            .put("expiresAt", maxOf(oldExpiry, record.optLong("expiresAt")))
         access.put(packageName, existing)
         record.put("used", true).put("usedAt", now)
         map.put(code, record)
         prefs(context).edit()
-            .putString(accessKey, access.toString())
+            .putString(KEY_LIVE_ACCESS, access.toString())
             .putString(KEY_CODES, map.toString())
             .commit()
-        JSONObject().put("ok", true).put("test", test).put("packageName", packageName)
+        JSONObject().put("ok", true).put("test", false).put("packageName", packageName)
             .put("minutes", 20).put("remainingMs", existing.optLong("remainingMs"))
     }
 
