@@ -86,7 +86,7 @@ class MorningRewardsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(18), dp(20), dp(18), dp(18))
-            background = rounded(0xFFE7EBDD, 24)
+            background = rounded(0xFFE7EBDD.toInt(), 24)
             elevation = dp(2).toFloat()
         }
         val wheelIcon = TextView(this).apply {
@@ -108,7 +108,7 @@ class MorningRewardsActivity : Activity() {
             textSize = 15f
             minHeight = dp(54)
             setTextColor(0xFFFFFFFF.toInt())
-            background = rounded(0xFF638B67, 16)
+            background = rounded(0xFF638B67.toInt(), 16)
             setOnClickListener { spin(test = false) }
         }
         wheelCard.addView(wheelIcon)
@@ -121,7 +121,7 @@ class MorningRewardsActivity : Activity() {
         realCodePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(0xFFF9F7F1, 18)
+            background = rounded(0xFFF9F7F1.toInt(), 18)
         }
         realCodeView = TextView(this).apply {
             text = "کد واقعی جایزه بعد از برنده‌شدن در گردونه اینجا نمایش داده می‌شود."
@@ -165,7 +165,7 @@ class MorningRewardsActivity : Activity() {
             textSize = 14f
             minHeight = dp(54)
             setTextColor(0xFF4E3C1A.toInt())
-            background = rounded(0xFFF2D28A, 16)
+            background = rounded(0xFFF2D28A.toInt(), 16)
             setOnClickListener { spin(test = true) }
         }
         root.addView(testHeader)
@@ -176,7 +176,7 @@ class MorningRewardsActivity : Activity() {
         testCodePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(0xFFFFF8E8, 18)
+            background = rounded(0xFFFFF8E8.toInt(), 18)
             visibility = View.GONE
         }
         testCodeView = TextView(this).apply {
@@ -318,10 +318,10 @@ class MorningRewardsActivity : Activity() {
 
     private fun hasUsageAccess(): Boolean {
         val ops = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        @Suppress("DEPRECATION")
         val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
         } else {
-            @Suppress("DEPRECATION")
             ops.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName)
         }
         return mode == AppOpsManager.MODE_ALLOWED
