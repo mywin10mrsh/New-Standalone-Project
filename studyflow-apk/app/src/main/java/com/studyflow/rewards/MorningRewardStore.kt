@@ -125,7 +125,7 @@ object MorningRewardStore {
         code
     }
 
-    fun redeemCode(context: Context, rawCode: String): JSONObject = synchronized(this) {
+    fun redeemCode(context: Context, rawCode: String, expectedTest: Boolean? = null): JSONObject = synchronized(this) {
         val code = rawCode.trim().uppercase(Locale.ROOT)
         if (!code.matches(Regex("[A-HJ-NP-Z2-9]{8}"))) {
             return@synchronized JSONObject().put("ok", false).put("error", "ساختار کد درست نیست؛ کد ۸ حرف و عدد دارد.")
@@ -136,6 +136,11 @@ object MorningRewardStore {
         if (record.optBoolean("used")) {
             return@synchronized JSONObject().put("ok", false).put("error", "این کد قبلاً استفاده شده است.")
         }
+        val test = record.optBoolean("test")
+        if (expectedTest != null && test != expectedTest) {
+            return@synchronized JSONObject().put("ok", false)
+                .put("error", if (test) "این کد آزمایشی است؛ آن را در بخش کد آزمایشی وارد کن." else "این کد واقعی صبحگاهی است؛ آن را در بخش کد واقعی وارد کن.")
+        }
         val now = System.currentTimeMillis()
         if (now >= record.optLong("expiresAt", 0L)) {
             return@synchronized JSONObject().put("ok", false).put("error", "مهلت استفاده از این کد تمام شده است.")
@@ -145,7 +150,6 @@ object MorningRewardStore {
             return@synchronized JSONObject().put("ok", false).put("error", "برنامهٔ مربوط به این کد مشخص نیست.")
         }
 
-        val test = record.optBoolean("test")
         val accessKey = if (test) KEY_TEST_ACCESS else KEY_LIVE_ACCESS
         val access = runCatching { JSONObject(prefs(context).getString(accessKey, "{}") ?: "{}") }.getOrElse { JSONObject() }
         val existing = access.optJSONObject(packageName) ?: JSONObject().put("remainingMs", 0L).put("expiresAt", 0L)
