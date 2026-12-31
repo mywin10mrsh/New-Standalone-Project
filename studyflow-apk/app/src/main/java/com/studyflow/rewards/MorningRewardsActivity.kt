@@ -277,13 +277,14 @@ class MorningRewardsActivity : Activity() {
 
         val id = outcome.optString("id")
         val title = outcome.optString("title")
+        val sectorIndex = outcome.optInt("sectorIndex", 0)
         val expiresAt = outcome.optLong("expiresAt")
         wheelAnimating = true
         realSpinButton.isEnabled = false
         testSpinButton.isEnabled = false
         result.text = "گردونه در حال چرخیدن است…"
 
-        wheel.spinTo(id) {
+        wheel.spinToSector(sectorIndex) {
             wheelAnimating = false
             testSpinButton.isEnabled = true
             updateTimeState()
