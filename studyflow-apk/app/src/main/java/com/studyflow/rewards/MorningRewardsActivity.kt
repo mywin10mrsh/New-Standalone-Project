@@ -138,25 +138,17 @@ class MorningRewardsActivity : Activity() {
             gravity = Gravity.CENTER
         }
         realCodeInput = EditText(this).apply {
-            hint = "کد واقعی ۸ حرفی را وارد کن"
+            hint = "ورود کد در برنامهٔ قفل‌شده انجام می‌شود"
             isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-            setTextColor(0xFF303932.toInt())
             visibility = View.GONE
         }
         realRedeemButton = Button(this).apply {
-            text = "تأیید کد واقعی و بازکردن برنامه"
+            text = "کد را در برنامهٔ قفل‌شده وارد کن"
             isAllCaps = false
             visibility = View.GONE
-            setOnClickListener { redeem(realCodeInput.text?.toString().orEmpty(), expectedTest = false) }
+            isEnabled = false
         }
         realCodePanel.addView(realCodeView)
-        realCodePanel.addView(realCodeInput, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
-        ).apply { topMargin = dp(8) })
-        realCodePanel.addView(realRedeemButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { topMargin = dp(6) })
         root.addView(realCodePanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(14) })
@@ -324,10 +316,8 @@ class MorningRewardsActivity : Activity() {
             realCodePanel.visibility = if (MorningRewardStore.isMorningCodeWindow()) View.VISIBLE else View.GONE
             realCodeView.text = "کد آزادسازی یک‌بارمصرف: $code\nبرنامه: " + appLabel(packageName) +
                 "\nمهلت ثبت این کد تا ساعت ۰۸:۰۰ صبح است."
-            realCodeInput.visibility = View.VISIBLE
-            realRedeemButton.visibility = View.VISIBLE
-            realCodeInput.setText("")
-            realCodeInput.requestFocus()
+            realCodeInput.visibility = View.GONE
+            realRedeemButton.visibility = View.GONE
         }
     }
 
