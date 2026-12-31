@@ -28,8 +28,12 @@ object MorningRewardStore {
         Reward("youtube", "۲۰ دقیقه یوتیوب", true),
         Reward("game", "۲۰ دقیقه بازی", true),
         Reward("drawing", "۲۰ دقیقه نقاشی در گوشی", true),
-        Reward("traditional_music", "۲۰ دقیقه موسیقی سنتی", true),
-        Reward("audiobook", "۲۰ دقیقه کتاب صوتی", true)
+        Reward("traditional_music", "۲۰ دقیقه موسیقی سنتی", true)
+    )
+
+    // Seven wheel slots in each seven-day cycle; YouTube has two slots.
+    val wheelRewardIds = listOf(
+        "gapfilm", "outdoor", "youtube", "game", "drawing", "traditional_music", "youtube"
     )
 
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -66,13 +70,20 @@ object MorningRewardStore {
             }
 
             val history = runCatching { JSONArray(p.getString(KEY_HISTORY, "[]") ?: "[]") }.getOrElse { JSONArray() }
-            val used = (0 until history.length()).map { history.optString(it) }.toSet()
-            var eligible = rewards.filterNot { it.id in used }
-            if (eligible.isEmpty()) {
-                p.edit().putString(KEY_CYCLE_START, today.toString()).putString(KEY_HISTORY, "[]").apply()
-                eligible = rewards
+            val historyEntries = (0 until history.length()).map { history.optString(it) }
+            val slotUsage = wheelRewardIds.mapIndexedNotNull { index, id ->
+                if (id == "youtube" && historyEntries.count { it == "youtube" } >= 2) null
+                else if (id != "youtube" && id in historyEntries) null
+                else index
             }
-            val chosen = eligible[SecureRandom().nextInt(eligible.size)]
+            if (slotUsage.isEmpty()) {
+                p.edit().putString(KEY_CYCLE_START, today.toString()).putString(KEY_HISTORY, "[]").apply()
+                return@synchronized JSONObject().put("ok", false)
+                    .put("error", "همهٔ گزینه‌های این چرخهٔ هفت‌روزه استفاده شده‌اند؛ چرخهٔ بعدی از فردا شروع می‌شود.")
+            }
+            val chosenSlot = slotUsage[SecureRandom().nextInt(slotUsage.size)]
+            val chosenId = wheelRewardIds[chosenSlot]
+            val chosen = rewards.first { it.id == chosenId }
             history.put(chosen.id)
             p.edit()
                 .putString(KEY_DAILY_SPIN, today.toString())
@@ -82,16 +93,19 @@ object MorningRewardStore {
                 .put("ok", true)
                 .put("test", false)
                 .put("id", chosen.id)
+                .put("sectorIndex", chosenSlot)
                 .put("title", chosen.title)
                 .put("needsApp", chosen.needsApp)
                 .put("minutes", 20)
                 .put("expiresAt", LocalDateTime.of(today, LocalTime.of(8, 0)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
         } else {
-            val chosen = rewards[SecureRandom().nextInt(rewards.size)]
+            val chosenSlot = SecureRandom().nextInt(wheelRewardIds.size)
+            val chosen = rewards.first { it.id == wheelRewardIds[chosenSlot] }
             JSONObject()
                 .put("ok", true)
                 .put("test", true)
                 .put("id", chosen.id)
+                .put("sectorIndex", chosenSlot)
                 .put("title", chosen.title)
                 .put("needsApp", chosen.needsApp)
                 .put("minutes", 20)
