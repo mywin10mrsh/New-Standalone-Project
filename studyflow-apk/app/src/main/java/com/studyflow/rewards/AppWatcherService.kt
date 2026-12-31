@@ -73,10 +73,8 @@ class AppWatcherService : Service() {
             val elapsed = (now - lastTick).coerceIn(0L, 1600L)
             val target = targetPackage!!
             when {
-                MorningRewardStore.hasActiveAccess(this, target) -> {
-                    if (MorningRewardStore.consumeAccess(this, target, elapsed)) removeOverlay()
-                    else showOverlay(target)
-                }
+                MorningRewardStore.hasActiveAccess(this, target) &&
+                    MorningRewardStore.consumeAccess(this, target, elapsed) -> removeOverlay()
                 Prefs.remaining(this) > 0L &&
                     (Prefs.selectedPackages(this).contains(target) ||
                         MorningRewardStore.isMappedMorningPackage(this, target)) -> {
