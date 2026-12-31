@@ -77,7 +77,9 @@ class AppWatcherService : Service() {
                     if (MorningRewardStore.consumeAccess(this, target, elapsed)) removeOverlay()
                     else showOverlay(target)
                 }
-                Prefs.selectedPackages(this).contains(target) -> {
+                Prefs.remaining(this) > 0L &&
+                    (Prefs.selectedPackages(this).contains(target) ||
+                        MorningRewardStore.isMappedMorningPackage(this, target)) -> {
                     val remaining = Prefs.remaining(this)
                     if (remaining > 0L) Prefs.setRemaining(this, (remaining - elapsed).coerceAtLeast(0L))
                     if (Prefs.remaining(this) <= 0L) showOverlay(target) else removeOverlay()
@@ -140,8 +142,13 @@ class AppWatcherService : Service() {
             setTextColor(Color.rgb(48, 57, 50))
             gravity = Gravity.CENTER
         }
+        val isMorningTarget = MorningRewardStore.isMappedMorningPackage(this, targetPackage)
         val desc = TextView(this).apply {
-            text = "برای بازشدن دوبارهٔ این برنامه، باید پارت بعدی مطالعه را کامل کنی و QR جدید اسکن شود."
+            text = if (isMorningTarget) {
+                "این برنامه در فهرست جایزه‌های صبحگاهی است و از ساعت ۰۸:۰۰ تا ۰۴:۰۰ مسدود می‌ماند. برای بازکردن ۲۰ دقیقه‌ای، کد جایزهٔ صبحگاهی را همین‌جا وارد کن؛ یا با اعتبار پارت مطالعه آن را فعال کن."
+            } else {
+                "برای بازشدن دوبارهٔ این برنامه، باید پارت بعدی مطالعه را کامل کنی و QR جدید اسکن شود."
+            }
             textSize = 15f
             setTextColor(Color.rgb(104, 114, 102))
             gravity = Gravity.CENTER
@@ -155,7 +162,44 @@ class AppWatcherService : Service() {
                 startActivity(i)
             }
         }
-        box.addView(title); box.addView(desc); box.addView(home)
+        box.addView(title)
+        box.addView(desc)
+        if (isMorningTarget) {
+            val codeInput = android.widget.EditText(this).apply {
+                hint = "کد ۸ حرفی جایزهٔ صبحگاهی"
+                isSingleLine = true
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                setTextColor(Color.rgb(48, 57, 50))
+                setPadding(20, 12, 20, 12)
+            }
+            val redeem = Button(this).apply {
+                text = "تأیید کد و بازکردن برنامه"
+                isAllCaps = false
+                setOnClickListener {
+                    val saved = MorningRewardStore.redeemCode(
+                        this@AppWatcherService,
+                        codeInput.text?.toString().orEmpty(),
+                        expectedTest = false,
+                        expectedPackageName = targetPackage
+                    )
+                    if (saved.optBoolean("ok")) {
+                        removeOverlay()
+                    } else {
+                        android.widget.Toast.makeText(
+                            this@AppWatcherService,
+                            saved.optString("error", "کد پذیرفته نشد."),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            box.addView(codeInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 12 })
+            box.addView(redeem)
+        }
+        box.addView(home)
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
