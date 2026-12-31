@@ -10,6 +10,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -25,6 +27,14 @@ import java.time.LocalTime
 
 class MorningRewardsActivity : Activity() {
     private lateinit var result: TextView
+    private lateinit var usageStatus: TextView
+    private val statusHandler = Handler(Looper.getMainLooper())
+    private val statusUpdater = object : Runnable {
+        override fun run() {
+            if (::usageStatus.isInitialized) updateUsageStatus()
+            statusHandler.postDelayed(this, 1000L)
+        }
+    }
     private lateinit var wheel: MorningWheelView
     private lateinit var realCodeView: TextView
     private lateinit var realCodeCopyButton: Button
@@ -46,7 +56,17 @@ class MorningRewardsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        if (::realSpinButton.isInitialized) updateTimeState()
+        if (::realSpinButton.isInitialized) {
+            updateTimeState()
+            updateUsageStatus()
+            statusHandler.removeCallbacks(statusUpdater)
+            statusHandler.post(statusUpdater)
+        }
+    }
+
+    override fun onPause() {
+        statusHandler.removeCallbacks(statusUpdater)
+        super.onPause()
     }
 
     private fun buildScreen() {
@@ -103,6 +123,16 @@ class MorningRewardsActivity : Activity() {
         wheelCard.addView(wheel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(310)
         ))
+        usageStatus = TextView(this).apply {
+            textSize = 14f
+            setTextColor(0xFF405A46.toInt())
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(10), dp(10), dp(6))
+            background = rounded(0xFFF9F7F1.toInt(), 14)
+        }
+        wheelCard.addView(usageStatus, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
         result = TextView(this).apply {
             text = "برای دیدن جایزهٔ امروز، گردونه را بچرخان."
             textSize = 16f
@@ -207,6 +237,28 @@ class MorningRewardsActivity : Activity() {
     private fun rounded(color: Int, radiusDp: Int) = android.graphics.drawable.GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radiusDp).toFloat()
+    }
+
+    private fun updateUsageStatus() {
+        val access = MorningRewardStore.latestMorningAccessStatus(this)
+        if (access == null) {
+            usageStatus.text = "جایزهٔ صبحگاهی فعال: هنوز استفاده‌ای ثبت نشده است."
+            return
+        }
+        val granted = access.optLong("grantedMs", 20L * 60L * 1000L).coerceAtLeast(0L)
+        val remaining = access.optLong("remainingMs", 0L).coerceIn(0L, granted)
+        val used = (granted - remaining).coerceAtLeast(0L)
+        fun duration(ms: Long): String {
+            val minutes = ms / 60000L
+            val seconds = (ms % 60000L) / 1000L
+            return "%02d:%02d".format(java.util.Locale.ROOT, minutes, seconds)
+        }
+        val app = appLabel(access.optString("packageName"))
+        usageStatus.text = if (remaining > 0L && System.currentTimeMillis() < access.optLong("expiresAt", 0L)) {
+            "وضعیت جایزهٔ صبحگاهی · $app\\nاستفاده‌شده: ${duration(used)} از ${duration(granted)}\\nباقی‌مانده: ${duration(remaining)}"
+        } else {
+            "زمان جایزهٔ صبحگاهی تمام شده است.\\nاستفاده‌شده: ${duration(granted)} از ${duration(granted)}\\nاین برنامه قفل است."
+        }
     }
 
     private fun updateTimeState() {
