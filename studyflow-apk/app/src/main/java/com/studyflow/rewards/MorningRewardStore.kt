@@ -109,6 +109,9 @@ object MorningRewardStore {
     fun appForReward(context: Context, rewardId: String): String? =
         runCatching { JSONObject(prefs(context).getString(KEY_APP_MAP, "{}") ?: "{}").optString(rewardId).takeIf { it.isNotBlank() } }.getOrNull()
 
+    fun missingAppSelections(context: Context): List<Reward> =
+        rewards.filter { it.needsApp && appForReward(context, it.id).isNullOrBlank() }
+
     fun createCode(context: Context, rewardId: String, packageName: String, test: Boolean, expiresAt: Long): String = synchronized(this) {
         val map = codeMap(context)
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
