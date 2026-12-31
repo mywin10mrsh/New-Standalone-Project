@@ -61,7 +61,7 @@ class AppWatcherService : Service() {
     private fun inspectForeground() {
         val now = System.currentTimeMillis()
         val current = foregroundPackage()
-        val selected = Prefs.selectedPackages(this)
+        val selected = Prefs.selectedPackages(this) + MorningRewardStore.trackedPackages(this)
         // The accessibility detector reports visible app windows, including PiP/floating windows.
         val visibleSelected = Prefs.visibleSelectedPackage(this)
         val targetPackage = visibleSelected?.takeIf { selected.contains(it) && it != packageName }
@@ -71,9 +71,19 @@ class AppWatcherService : Service() {
 
         if (isTarget && screenOn) {
             val elapsed = (now - lastTick).coerceIn(0L, 1600L)
-            val remaining = Prefs.remaining(this)
-            if (remaining > 0L) Prefs.setRemaining(this, (remaining - elapsed).coerceAtLeast(0L))
-            if (Prefs.remaining(this) <= 0L) showOverlay(targetPackage!!) else removeOverlay()
+            val target = targetPackage!!
+            when {
+                MorningRewardStore.hasActiveAccess(this, target) -> {
+                    if (MorningRewardStore.consumeAccess(this, target, elapsed)) removeOverlay()
+                    else showOverlay(target)
+                }
+                Prefs.selectedPackages(this).contains(target) -> {
+                    val remaining = Prefs.remaining(this)
+                    if (remaining > 0L) Prefs.setRemaining(this, (remaining - elapsed).coerceAtLeast(0L))
+                    if (Prefs.remaining(this) <= 0L) showOverlay(target) else removeOverlay()
+                }
+                else -> showOverlay(target)
+            }
         } else {
             removeOverlay()
         }
