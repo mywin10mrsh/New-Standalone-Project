@@ -41,7 +41,10 @@ object MorningRewardStore {
         return !now.isBefore(LocalTime.of(4, 0)) && !now.isAfter(LocalTime.of(7, 15))
     }
 
-    fun isMorningCodeWindow(): Boolean = LocalTime.now().isBefore(LocalTime.of(8, 0))
+    fun isMorningCodeWindow(): Boolean {
+        val now = LocalTime.now()
+        return !now.isBefore(LocalTime.of(4, 0)) && now.isBefore(LocalTime.of(8, 0))
+    }
 
     fun spin(context: Context, test: Boolean): JSONObject = synchronized(this) {
         val today = LocalDate.now()
@@ -63,7 +66,7 @@ object MorningRewardStore {
             }
 
             val history = runCatching { JSONArray(p.getString(KEY_HISTORY, "[]") ?: "[]") }.getOrElse { JSONArray() }
-            val used = (0 until history.length()).mapNotNull { history.optString(it, null) }.toSet()
+            val used = (0 until history.length()).map { history.optString(it) }.toSet()
             var eligible = rewards.filterNot { it.id in used }
             if (eligible.isEmpty()) {
                 p.edit().putString(KEY_CYCLE_START, today.toString()).putString(KEY_HISTORY, "[]").apply()
