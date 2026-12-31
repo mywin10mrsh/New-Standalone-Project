@@ -255,9 +255,9 @@ class MorningRewardsActivity : Activity() {
         }
         val app = appLabel(access.optString("packageName"))
         usageStatus.text = if (remaining > 0L && System.currentTimeMillis() < access.optLong("expiresAt", 0L)) {
-            "وضعیت جایزهٔ صبحگاهی · $app\\nاستفاده‌شده: ${duration(used)} از ${duration(granted)}\\nباقی‌مانده: ${duration(remaining)}"
+            "وضعیت جایزهٔ صبحگاهی · $app\nاستفاده‌شده: ${duration(used)} از ${duration(granted)}\nباقی‌مانده: ${duration(remaining)}"
         } else {
-            "زمان جایزهٔ صبحگاهی تمام شده است.\\nاستفاده‌شده: ${duration(granted)} از ${duration(granted)}\\nاین برنامه قفل است."
+            "زمان جایزهٔ صبحگاهی تمام شده است.\nاستفاده‌شده: ${duration(granted)} از ${duration(granted)}\nاین برنامه قفل است."
         }
     }
 
