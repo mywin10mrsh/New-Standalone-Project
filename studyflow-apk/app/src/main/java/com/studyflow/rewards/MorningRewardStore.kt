@@ -215,6 +215,7 @@ object MorningRewardStore {
         val existing = access.optJSONObject(packageName) ?: JSONObject().put("remainingMs", 0L).put("expiresAt", 0L)
         val oldExpiry = existing.optLong("expiresAt", 0L)
         existing.put("remainingMs", existing.optLong("remainingMs", 0L) + 20L * 60L * 1000L)
+            .put("grantedMs", existing.optLong("grantedMs", 0L) + 20L * 60L * 1000L)
             .put("grantedAt", now)
             .put("expiresAt", maxOf(oldExpiry, record.optLong("expiresAt")))
         access.put(packageName, existing)
