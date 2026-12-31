@@ -33,7 +33,75 @@ class MorningRewardSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        buildScreen()
+        requestSettingsPin()
+    }
+
+    private fun pinInput(hint: String): android.widget.EditText =
+        android.widget.EditText(this).apply {
+            this.hint = hint
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+
+    private fun requestSettingsPin() {
+        if (!Prefs.hasSettingsPin(this)) {
+            createSettingsPin()
+            return
+        }
+        val input = pinInput("رمز تنظیمات")
+        AlertDialog.Builder(this)
+            .setTitle("ورود به جوایز صبحگاهی")
+            .setMessage("برای دیدن یا تغییر فهرست برنامه‌های جوایز صبحگاهی، رمز تنظیمات را وارد کن.")
+            .setView(input)
+            .setCancelable(false)
+            .setNegativeButton("انصراف") { _, _ -> finish() }
+            .setPositiveButton("ورود") { _, _ ->
+                if (Prefs.verifySettingsPin(this, input.text?.toString().orEmpty())) {
+                    buildScreen()
+                } else {
+                    android.widget.Toast.makeText(this, "رمز تنظیمات اشتباه است.", android.widget.Toast.LENGTH_LONG).show()
+                    finish()
+                }
+            }
+            .show()
+    }
+
+    private fun createSettingsPin() {
+        val first = pinInput("رمز جدید (حداقل ۴ نویسه)")
+        val confirm = pinInput("تکرار رمز جدید")
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), 0)
+            addView(first)
+            addView(confirm)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ساخت رمز تنظیمات")
+            .setMessage("برای محافظت از فهرست جوایز صبحگاهی، ابتدا یک رمز تنظیمات بساز.")
+            .setView(fields)
+            .setCancelable(false)
+            .setNegativeButton("انصراف") { _, _ -> finish() }
+            .setPositiveButton("ذخیره رمز", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val pin = first.text?.toString().orEmpty()
+                when {
+                    pin.length !in 4..32 ->
+                        android.widget.Toast.makeText(this, "رمز باید بین ۴ تا ۳۲ نویسه باشد.", android.widget.Toast.LENGTH_LONG).show()
+                    pin != confirm.text?.toString().orEmpty() ->
+                        android.widget.Toast.makeText(this, "دو رمز یکسان نیستند.", android.widget.Toast.LENGTH_LONG).show()
+                    !Prefs.saveSettingsPin(this, pin) ->
+                        android.widget.Toast.makeText(this, "ذخیرهٔ رمز انجام نشد؛ دوباره تلاش کن.", android.widget.Toast.LENGTH_LONG).show()
+                    else -> {
+                        dialog.dismiss()
+                        buildScreen()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     override fun onResume() {
