@@ -215,6 +215,7 @@ object MorningRewardStore {
         val existing = access.optJSONObject(packageName) ?: JSONObject().put("remainingMs", 0L).put("expiresAt", 0L)
         val oldExpiry = existing.optLong("expiresAt", 0L)
         existing.put("remainingMs", existing.optLong("remainingMs", 0L) + 20L * 60L * 1000L)
+            .put("grantedAt", now)
             .put("expiresAt", maxOf(oldExpiry, record.optLong("expiresAt")))
         access.put(packageName, existing)
         record.put("used", true).put("usedAt", now)
@@ -252,6 +253,32 @@ object MorningRewardStore {
         return result
     }
 
+    fun latestMorningAccessStatus(context: Context): JSONObject? {
+        val mapped = runCatching {
+            val apps = JSONObject(prefs(context).getString(KEY_APP_MAP, "{}") ?: "{}")
+            val packages = mutableSetOf<String>()
+            val keys = apps.keys()
+            while (keys.hasNext()) packages.add(apps.optString(keys.next()))
+            packages
+        }.getOrElse { emptySet() }
+        if (mapped.isEmpty()) return null
+        val access = runCatching {
+            JSONObject(prefs(context).getString(KEY_LIVE_ACCESS, "{}") ?: "{}")
+        }.getOrElse { JSONObject() }
+        var best: JSONObject? = null
+        val keys = access.keys()
+        while (keys.hasNext()) {
+            val pkg = keys.next()
+            if (pkg !in mapped) continue
+            val record = access.optJSONObject(pkg) ?: continue
+            if (record.optLong("grantedAt", 0L) <= 0L) continue
+            if (best == null || record.optLong("grantedAt") > best!!.optLong("grantedAt")) {
+                best = JSONObject(record.toString()).put("packageName", pkg)
+            }
+        }
+        return best
+    }
+
     fun hasActiveAccess(context: Context, packageName: String): Boolean {
         val now = System.currentTimeMillis()
         for (key in listOf(KEY_LIVE_ACCESS, KEY_TEST_ACCESS)) {
@@ -272,6 +299,7 @@ object MorningRewardStore {
             if (remaining <= 0L) continue
             val updated = (remaining - elapsedMs.coerceAtLeast(0L)).coerceAtLeast(0L)
             record.put("remainingMs", updated)
+                .put("lastUsedAt", now)
             access.put(packageName, record)
             prefs(context).edit().putString(key, access.toString()).apply()
             return@synchronized updated > 0L
