@@ -2,6 +2,8 @@ package com.studyflow.rewards
 
 import android.app.Activity
 import android.app.AppOpsManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -25,11 +27,9 @@ class MorningRewardsActivity : Activity() {
     private lateinit var result: TextView
     private lateinit var wheel: MorningWheelView
     private lateinit var realCodeView: TextView
-    private lateinit var realCodeInput: EditText
-    private lateinit var realRedeemButton: Button
+    private lateinit var realCodeCopyButton: Button
     private lateinit var testCodeView: TextView
-    private lateinit var testCodeInput: EditText
-    private lateinit var testRedeemButton: Button
+    private lateinit var testCodeCopyButton: Button
     private lateinit var realSpinButton: Button
     private lateinit var testSpinButton: Button
     private lateinit var realCodePanel: LinearLayout
@@ -137,18 +137,13 @@ class MorningRewardsActivity : Activity() {
             setTextColor(0xFF405A46.toInt())
             gravity = Gravity.CENTER
         }
-        realCodeInput = EditText(this).apply {
-            hint = "ورود کد در برنامهٔ قفل‌شده انجام می‌شود"
-            isSingleLine = true
-            visibility = View.GONE
-        }
-        realRedeemButton = Button(this).apply {
-            text = "کد را در برنامهٔ قفل‌شده وارد کن"
+        realCodeCopyButton = Button(this).apply {
+            text = "کپی کد"
             isAllCaps = false
-            visibility = View.GONE
-            isEnabled = false
+            setOnClickListener { copyIssuedCode(realCodeView.text.toString(), false) }
         }
         realCodePanel.addView(realCodeView)
+        realCodePanel.addView(realCodeCopyButton)
         root.addView(realCodePanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(14) })
@@ -187,29 +182,21 @@ class MorningRewardsActivity : Activity() {
             setTextColor(0xFF76531B.toInt())
             gravity = Gravity.CENTER
         }
-        testCodeInput = EditText(this).apply {
-            hint = "کد آزمایشی را اینجا وارد کن"
-            isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-        }
-        testRedeemButton = Button(this).apply {
-            text = "تأیید کد آزمایشی و آزمایش بازشدن برنامه"
+        testCodeCopyButton = Button(this).apply {
+            text = "کپی کد آزمایشی"
             isAllCaps = false
-            setOnClickListener { redeem(testCodeInput.text?.toString().orEmpty(), expectedTest = true) }
+            setOnClickListener { copyIssuedCode(testCodeView.text.toString(), true) }
         }
         testCodePanel.addView(testCodeView)
-        testCodePanel.addView(testCodeInput, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
+        testCodePanel.addView(testCodeCopyButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
         ).apply { topMargin = dp(8) })
-        testCodePanel.addView(testRedeemButton, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(52)
-        ).apply { topMargin = dp(6) })
         root.addView(testCodePanel, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
         val note = TextView(this).apply {
-            text = "کد را داخل همین صفحهٔ Study Flow وارد کن؛ برنامه‌های دیگر خودشان کد Study Flow را نمی‌شناسند. کدها یک‌بارمصرف‌اند. برای برنامه‌های مشترک، بعد از پایان اعتبار صبحگاهی همان قفل و جایزهٔ QR پارت‌ها برقرار می‌ماند."
+            text = "بعد از کپی کد، برنامهٔ انتخاب‌شده را باز کن و کد را در پنجرهٔ قفل Study Flow وارد کن. کدها یک‌بارمصرف‌اند. برای برنامه‌های مشترک، بعد از پایان اعتبار صبحگاهی همان قفل و جایزهٔ QR پارت‌ها برقرار می‌ماند."
             textSize = 12f
             setTextColor(0xFF7C8278.toInt())
             setPadding(dp(4), dp(18), dp(4), 0)
@@ -229,10 +216,10 @@ class MorningRewardsActivity : Activity() {
         realSpinButton.text = if (spinAllowed) "چرخاندن گردونهٔ صبحگاهی" else "گردونهٔ واقعی فقط ۰۴:۰۰ تا ۰۷:۱۵"
         realCodePanel.visibility = if (MorningRewardStore.isMorningCodeWindow()) View.VISIBLE else View.GONE
         if (!MorningRewardStore.isMorningCodeWindow()) {
-            realCodeInput.setText("")
             realCodeView.text = "مهلت جایزهٔ صبحگاهی ساعت ۰۸:۰۰ تمام شده است."
-            realCodeInput.visibility = View.GONE
-            realRedeemButton.visibility = View.GONE
+            realCodeCopyButton.isEnabled = false
+        } else {
+            realCodeCopyButton.isEnabled = true
         }
     }
 
@@ -293,9 +280,8 @@ class MorningRewardsActivity : Activity() {
                     testCodePanel.visibility = View.GONE
                     testCodeView.text = "این جایزه فعالیتی است و به کد بازکردن برنامه نیاز ندارد."
                 } else {
-                    realCodeInput.visibility = View.GONE
-                    realRedeemButton.visibility = View.GONE
                     realCodeView.text = "این جایزه فعالیتی است و کد بازکردن برنامه ندارد."
+                    realCodeCopyButton.isEnabled = false
                 }
             }
         }
@@ -310,15 +296,25 @@ class MorningRewardsActivity : Activity() {
             testCodePanel.visibility = View.VISIBLE
             testCodeView.text = "کد آزمایشی یک‌بارمصرف: $code\nبرنامهٔ انتخاب‌شده: " + appLabel(packageName) +
                 "\nاین کد فقط برای آزمایش است و در جایزهٔ واقعی یا چرخهٔ ۷روزه اثری ندارد."
-            testCodeInput.setText("")
-            testCodeInput.requestFocus()
+            testCodeCopyButton.isEnabled = true
         } else {
             realCodePanel.visibility = if (MorningRewardStore.isMorningCodeWindow()) View.VISIBLE else View.GONE
             realCodeView.text = "کد آزادسازی یک‌بارمصرف: $code\nبرنامه: " + appLabel(packageName) +
                 "\nمهلت ثبت این کد تا ساعت ۰۸:۰۰ صبح است."
-            realCodeInput.visibility = View.GONE
-            realRedeemButton.visibility = View.GONE
+            realCodeCopyButton.isEnabled = true
         }
+    }
+
+    private fun copyIssuedCode(displayText: String, test: Boolean) {
+        val match = Regex("(?i)(?:کد(?: آزمایشی| آزادسازی)? یک‌بارمصرف:?)\\s*([A-Z0-9]{6,})").find(displayText)
+        val code = match?.groupValues?.getOrNull(1)
+        if (code.isNullOrBlank()) {
+            Toast.makeText(this, "کدی برای کپی وجود ندارد.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(if (test) "کد آزمایشی Study Flow" else "کد صبحگاهی Study Flow", code))
+        Toast.makeText(this, "کد کپی شد؛ آن را در پنجرهٔ قفل برنامه وارد کن.", Toast.LENGTH_LONG).show()
     }
 
     private fun appLabel(packageName: String): String =
