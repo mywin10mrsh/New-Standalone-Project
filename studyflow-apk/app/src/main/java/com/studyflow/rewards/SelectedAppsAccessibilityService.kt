@@ -41,7 +41,7 @@ class SelectedAppsAccessibilityService : AccessibilityService() {
             return
         }
 
-        val selected = Prefs.selectedPackages(this)
+        val selected = Prefs.selectedPackages(this) + MorningRewardStore.trackedPackages(this)
         if (selected.isEmpty()) {
             Prefs.setVisibleSelectedPackage(this, null)
             return
