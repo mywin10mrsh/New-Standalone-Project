@@ -360,18 +360,13 @@ class MorningRewardsActivity : Activity() {
             return
         }
 
-        val saved = MorningRewardStore.redeemCode(this, raw)
+        val saved = MorningRewardStore.redeemCode(this, raw, expectedTest)
         if (!saved.optBoolean("ok")) {
             val message = saved.optString("error", "کد پذیرفته نشد.")
             if (expectedTest) testCodeView.text = message else realCodeView.text = message
             return
         }
         val isTestCode = saved.optBoolean("test")
-        if (isTestCode != expectedTest) {
-            val message = "این کد به بخش " + if (isTestCode) "آزمایش" else "جایزهٔ واقعی" + " تعلق دارد."
-            if (expectedTest) testCodeView.text = message else realCodeView.text = message
-            return
-        }
         Prefs.setMonitoring(this, true)
         ContextCompat.startForegroundService(this, Intent(this, AppWatcherService::class.java))
         val target = appLabel(saved.optString("packageName"))
