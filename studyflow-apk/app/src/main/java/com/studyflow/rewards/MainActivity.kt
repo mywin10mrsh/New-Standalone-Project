@@ -279,6 +279,23 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
         ).apply { topMargin = dp(12) })
 
+        val morningRewardButton = Button(this).apply {
+            text = "🎡 جایزهٔ صبحگاهی"
+            isAllCaps = false
+            textSize = 14f
+            minHeight = dp(50)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setTextColor(0xFF405A46.toInt())
+            background = roundedBackground(0xFFF2D28A.toInt(), 15)
+            elevation = dp(1).toFloat()
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, MorningRewardsActivity::class.java))
+            }
+        }
+        root.addView(morningRewardButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(50)
+        ).apply { topMargin = dp(12) })
+
         refreshStatus()
     }
 
