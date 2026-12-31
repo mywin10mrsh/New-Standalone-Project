@@ -50,6 +50,26 @@ object MorningRewardStore {
         return !now.isBefore(LocalTime.of(4, 0)) && now.isBefore(LocalTime.of(8, 0))
     }
 
+    // Morning-wheel apps are blocked from 08:00 until 04:00 the next day.
+    fun isMorningLockPeriod(): Boolean {
+        val now = LocalTime.now()
+        return !now.isBefore(LocalTime.of(8, 0)) || now.isBefore(LocalTime.of(4, 0))
+    }
+
+    fun isMappedMorningPackage(context: Context, packageName: String): Boolean {
+        val apps = runCatching {
+            JSONObject(prefs(context).getString(KEY_APP_MAP, "{}") ?: "{}")
+        }.getOrElse { JSONObject() }
+        val keys = apps.keys()
+        while (keys.hasNext()) {
+            if (apps.optString(keys.next()) == packageName) return true
+        }
+        return false
+    }
+
+    fun isMorningPackageLocked(context: Context, packageName: String): Boolean =
+        isMorningLockPeriod() && isMappedMorningPackage(context, packageName)
+
     fun spin(context: Context, test: Boolean): JSONObject = synchronized(this) {
         val today = LocalDate.now()
         val p = prefs(context)
@@ -145,7 +165,12 @@ object MorningRewardStore {
         code
     }
 
-    fun redeemCode(context: Context, rawCode: String, expectedTest: Boolean? = null): JSONObject = synchronized(this) {
+    fun redeemCode(
+        context: Context,
+        rawCode: String,
+        expectedTest: Boolean? = null,
+        expectedPackageName: String? = null
+    ): JSONObject = synchronized(this) {
         val code = rawCode.trim().uppercase(Locale.ROOT)
         if (!code.matches(Regex("[A-HJ-NP-Z2-9]{8}"))) {
             return@synchronized JSONObject().put("ok", false).put("error", "ساختار کد درست نیست؛ کد ۸ حرف و عدد دارد.")
@@ -169,6 +194,10 @@ object MorningRewardStore {
         if (packageName.isBlank()) {
             return@synchronized JSONObject().put("ok", false).put("error", "برنامهٔ مربوط به این کد مشخص نیست.")
         }
+        if (expectedPackageName != null && packageName != expectedPackageName) {
+            return@synchronized JSONObject().put("ok", false)
+                .put("error", "این کد برای برنامهٔ دیگری صادر شده است.")
+        }
 
         val accessKey = if (test) KEY_TEST_ACCESS else KEY_LIVE_ACCESS
         val access = runCatching { JSONObject(prefs(context).getString(accessKey, "{}") ?: "{}") }.getOrElse { JSONObject() }
@@ -191,6 +220,16 @@ object MorningRewardStore {
     fun trackedPackages(context: Context): Set<String> {
         val now = System.currentTimeMillis()
         val result = mutableSetOf<String>()
+        if (isMorningLockPeriod()) {
+            val apps = runCatching {
+                JSONObject(prefs(context).getString(KEY_APP_MAP, "{}") ?: "{}")
+            }.getOrElse { JSONObject() }
+            val keys = apps.keys()
+            while (keys.hasNext()) {
+                val pkg = apps.optString(keys.next())
+                if (pkg.isNotBlank()) result.add(pkg)
+            }
+        }
         for (key in listOf(KEY_LIVE_ACCESS, KEY_TEST_ACCESS)) {
             val access = runCatching { JSONObject(prefs(context).getString(key, "{}") ?: "{}") }.getOrElse { JSONObject() }
             val iterator = access.keys()
