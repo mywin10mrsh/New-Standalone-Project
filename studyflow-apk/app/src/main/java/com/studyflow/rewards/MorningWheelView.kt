@@ -18,7 +18,7 @@ class MorningWheelView(context: Context) : View(context) {
         0xFFB58CCB.toInt(), 0xFFE78E9E.toInt(), 0xFF4F9C9B.toInt(),
         0xFFC58B5A.toInt()
     )
-    private val labels = listOf("گپ‌فیلم", "ورزش", "یوتیوب", "بازی", "نقاشی", "موسیقی", "کتاب صوتی")
+    private val labels = listOf("گپ‌فیلم", "ورزش", "یوتیوب", "بازی", "نقاشی", "موسیقی", "یوتیوب")
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -91,9 +91,8 @@ class MorningWheelView(context: Context) : View(context) {
         canvas.drawPath(pointer, pointerPaint)
     }
 
-    fun spinTo(rewardId: String, onFinished: () -> Unit) {
-        val index = MorningRewardStore.rewards.indexOfFirst { it.id == rewardId }
-        if (index < 0 || spinning) return
+    fun spinToSector(index: Int, onFinished: () -> Unit) {
+        if (index !in 0 until 7 || spinning) return
         spinning = true
         val desired = ((360f - (index * segmentSweep + segmentSweep / 2f)) % 360f + 360f) % 360f
         val current = ((rotationDegrees % 360f) + 360f) % 360f
